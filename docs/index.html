@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WinCS2Lab — 1-Click Windows 11 CS2 FPS, Latency &amp; Smart NVIDIA Auto-OC</title>
+  <meta name="description" content="Single-file, open-source, anti-cheat-safe Windows 11 optimization suite for Counter-Strike 2 &amp; FACEIT with intelligent 1-click NVIDIA GPU Auto-Overclock." />
+  <style>
+    :root {
+      --bg: #070B12;
+      --bg-card: #111827;
+      --bg-card-2: #0D1422;
+      --border: #1F2937;
+      --border-glow: #334155;
+      --text: #F9FAFB;
+      --muted: #9CA3AF;
+      --cyan: #22D3EE;
+      --indigo: #818CF8;
+      --indigo-bg: #4F46E5;
+      --emerald: #10B981;
+      --amber: #F59E0B;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 20% -10%, rgba(34,211,238,0.12), transparent 45%),
+                  radial-gradient(circle at 85% 0%, rgba(79,70,229,0.16), transparent 45%),
+                  var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+
+    /* Nav */
+    nav {
+      border-bottom: 1px solid var(--border);
+      background: rgba(7, 11, 18, 0.85);
+      backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 20;
+    }
+    .nav-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 64px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.2rem; letter-spacing: -0.02em; }
+    .brand span { color: var(--cyan); }
+    .badge {
+      font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14); color: #34D399; border: 1px solid rgba(16,185,129,0.35);
+    }
+    .nav-links { display: flex; gap: 22px; align-items: center; font-size: 0.92rem; }
+    .nav-links a { color: var(--muted); font-weight: 600; }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    /* Hero */
+    .hero { padding: 72px 0 54px; text-align: center; }
+    .hero-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
+      background: rgba(34,211,238,0.1); border: 1px solid rgba(34,211,238,0.3); color: var(--cyan);
+      margin-bottom: 20px;
+    }
+    h1 {
+      font-size: clamp(2.1rem, 4.5vw, 3.4rem); font-weight: 850; line-height: 1.12;
+      letter-spacing: -0.03em; max-width: 860px; margin: 0 auto 18px;
+    }
+    .grad {
+      background: linear-gradient(90deg, #22D3EE, #818CF8, #34D399);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero-sub {
+      color: var(--muted); font-size: 1.08rem; max-width: 720px; margin: 0 auto 34px;
+    }
+
+    /* IRM Box */
+    .irm-box {
+      max-width: 840px; margin: 0 auto;
+      background: var(--bg-card); border: 1px solid #263449; border-radius: 14px;
+      padding: 18px 20px; text-align: left;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(34,211,238,0.12);
+    }
+    .irm-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.78rem; color: var(--muted); font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; margin-bottom: 10px;
+    }
+    .irm-row {
+      display: flex; gap: 12px; align-items: center;
+      background: #060910; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    }
+    .irm-code {
+      font-family: var(--mono); font-size: 0.92rem; color: #E2E8F0;
+      overflow-x: auto; white-space: nowrap; flex: 1;
+    }
+    .copy-btn {
+      background: var(--indigo-bg); color: #FFF; border: 1px solid var(--indigo);
+      border-radius: 8px; padding: 9px 16px; font-weight: 700; font-size: 0.85rem;
+      cursor: pointer; white-space: nowrap; transition: opacity 0.15s, transform 0.1s;
+    }
+    .copy-btn:hover { opacity: 0.9; }
+    .copy-btn:active { transform: scale(0.98); }
+    .copy-btn.copied { background: #065F46; border-color: var(--emerald); }
+    .irm-steps {
+      display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px;
+      font-size: 0.82rem; color: var(--muted);
+    }
+    .irm-steps strong { color: #E5E7EB; }
+
+    /* Trust Strip */
+    .trust-strip {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 14px;
+      margin-top: 28px;
+    }
+    .trust-item {
+      background: rgba(17, 24, 39, 0.75); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 600; color: #D1D5DB;
+    }
+    .trust-item b { color: var(--emerald); }
+
+    /* Sections */
+    section { padding: 48px 0; }
+    .sec-title { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .sec-sub { color: var(--muted); margin-bottom: 28px; max-width: 720px; }
+
+    /* Feature Grid */
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px; transition: border-color 0.2s;
+    }
+    .card:hover { border-color: var(--border-glow); }
+    .card-tag {
+      display: inline-block; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em;
+      text-transform: uppercase; color: var(--cyan); margin-bottom: 8px;
+    }
+    .card h3 { font-size: 1.08rem; margin-bottom: 8px; }
+    .card p, .card li { color: var(--muted); font-size: 0.9rem; }
+    .card ul { padding-left: 18px; margin-top: 8px; }
+    .card li { margin-bottom: 4px; }
+
+    /* Smart NVIDIA GPU Lookup */
+    .gpu-panel {
+      background: linear-gradient(145deg, #0D1821, #0E1624);
+      border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 16px; padding: 26px;
+    }
+    .gpu-controls { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; align-items: center; }
+    .gpu-search {
+      flex: 1; min-width: 240px; background: #070B12; border: 1px solid #334155;
+      color: var(--text); padding: 11px 14px; border-radius: 10px; font-size: 0.94rem;
+    }
+    .gpu-search:focus { outline: none; border-color: var(--emerald); }
+    .gpu-table-wrap { overflow-x: auto; max-height: 360px; border: 1px solid var(--border); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid #1E293B; }
+    th { background: #0A101B; color: #9CA3AF; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.05em; position: sticky; top: 0; }
+    td.mono { font-family: var(--mono); color: #34D399; font-weight: 700; }
+    tr:hover td { background: rgba(34, 211, 238, 0.04); }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border); padding: 30px 0 42px;
+      color: var(--muted); font-size: 0.86rem; text-align: center;
+    }
+    .footer-links { display: flex; justify-content: center; gap: 22px; margin-bottom: 10px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <div class="brand">
+        <span>WinCS2Lab</span>
+        <span class="badge">v1.0 • MIT Open Source</span>
+      </div>
+      <div class="nav-links">
+        <a href="#features">Optimizations</a>
+        <a href="#nvidia-oc">Smart NVIDIA OC</a>
+        <a href="#safety">Anti-Cheat Safety</a>
+        <a href="https://github.com/WinOptimusPrime/WinCS2Lab" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/WinOptimusPrime/WinJitterLab" target="_blank" rel="noopener">WinJitterLab</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header class="hero">
+      <div class="hero-pill">WINDOWS 11 • COUNTER-STRIKE 2 • FACEIT READY</div>
+      <h1>1-Click <span class="grad">Windows 11 CS2 Optimizer</span> &amp; Smart NVIDIA Auto-OC</h1>
+      <p class="hero-sub">
+        Single-file dark-mode PowerShell dashboard that applies every proven CS2 FPS, 1% low, frametime,
+        and low-jitter BBRv2 network tweak — plus hardware-intelligent 1-click NVIDIA overclocking with
+        automatic MSI Afterburner setup and 0% background polling.
+      </p>
+
+      <div class="irm-box">
+        <div class="irm-head">
+          <span>PowerShell Quick Launch (Zero Install)</span>
+          <span style="color:#34D399;">100% Readable Source • Auto Backup + 1-Click Revert</span>
+        </div>
+        <div class="irm-row">
+          <code class="irm-code" id="irmCmd">irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex</code>
+          <button class="copy-btn" id="copyBtn" onclick="copyCmd()">Copy Command</button>
+        </div>
+        <div class="irm-steps">
+          <span><strong>1.</strong> Press <strong>Win + X</strong> → <strong>Terminal (Admin)</strong></span>
+          <span><strong>2.</strong> Paste the command and press <strong>Enter</strong></span>
+          <span><strong>3.</strong> Click <strong>1-Click Optimize</strong> (and optionally <strong>1-Click Auto-OC GPU</strong>)</span>
+        </div>
+      </div>
+
+      <div class="trust-strip">
+        <div class="trust-item"><b>✓</b> FACEIT AC, VAC &amp; Vanguard Safe</div>
+        <div class="trust-item"><b>✓</b> Keeps VBS / HVCI / TPM / Defender RTP ON</div>
+        <div class="trust-item"><b>✓</b> Auto System Restore Point + JSON Revert</div>
+        <div class="trust-item"><b>✓</b> Zero Telemetry • Zero Binaries</div>
+      </div>
+    </header>
+
+    <section id="features">
+      <h2 class="sec-title">Every Proven Windows 11 CS2 Optimization — In One Click</h2>
+      <p class="sec-sub">Automatically detects your CPU architecture, GPU, RAM size, NVMe SSD, Steam/CS2 folder, and Ethernet NIC so every tweak adapts intelligently to your hardware.</p>
+
+      <div class="grid">
+        <div class="card">
+          <span class="card-tag">01 • CPU, Power &amp; USB Latency</span>
+          <h3>AMD X3D &amp; Intel Hybrid Aware</h3>
+          <ul>
+            <li>Activates native <strong>Balanced</strong> plan so AMD PPM / V-Cache &amp; Intel Thread Director work properly</li>
+            <li>Sets NVMe Primary/Secondary Idle, Disk Off, AHCI LPM, Wake Timers, PCIe ASPM &amp; USB Selective Suspend to <strong>0</strong></li>
+            <li>Disables USB power saving on all USB Root Hubs &amp; gaming peripherals dynamically</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">02 • Display MPO &amp; DirectX</span>
+          <h3>Lower Compositing &amp; Flip-Model Latency</h3>
+          <ul>
+            <li>Ensures Windows 11 <strong>MPO</strong> stays enabled (removes legacy <code>OverlayTestMode</code>)</li>
+            <li>Cleans <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code> from <code>cs2.exe</code></li>
+            <li>Enables Windowed Flip-Model (<code>SwapEffectUpgradeEnable=1</code>), High-Perf GPU for CS2, Game Mode ON &amp; Game DVR OFF</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">03 • RAM, Kernel &amp; Audio MSI</span>
+          <h3>Eliminate 1% Low Frametime Spikes</h3>
+          <ul>
+            <li><code>DisablePagingExecutive=1</code> (≥16 GB RAM), disables Memory Compression (≥24 GB) &amp; legacy disk Prefetch on SSD/NVMe</li>
+            <li><code>GlobalTimerResolutionRequests=1</code>, <code>PowerThrottlingOff=1</code>, MMCSS Games High Priority</li>
+            <li>Enables <strong>MSI Mode</strong> on PCI HD Audio controllers &amp; adds CS2/FACEIT Defender exclusions (RTP stays ON)</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">04 • Services &amp; Scheduled Tasks</span>
+          <h3>21 Services + 43 CPU-Spike Tasks</h3>
+          <ul>
+            <li>Trims verified safe background services (<code>SysMain</code>, <code>DusmSvc</code>, <code>DPS</code>, <code>PcaSvc</code>, telemetry) while protecting Wi-Fi on laptops</li>
+            <li>Disables 43 verified periodic telemetry, flighting, diagnostics &amp; maintenance tasks that fire mid-match</li>
+            <li>Full original states saved to JSON for instant 1-Click Factory Revert</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">05 • Network &amp; Safe BBRv2</span>
+          <h3>Low-Jitter Ethernet + Loopback Guard</h3>
+          <ul>
+            <li>Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, LSOv2, RSC, <code>ms_pacer</code> &amp; OS UDP URO/USO</li>
+            <li>Sets <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code>, optional Cloudflare DNS (<code>1.1.1.1</code>)</li>
+            <li><strong>Safe Win11 BBRv2:</strong> Disables IPv4/IPv6 <code>loopbacklargemtu</code> first, runs 6 live stress tests, and auto-rolls back to CUBIC if needed</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">06 • NVIDIA DRS &amp; Match-Day Tools</span>
+          <h3>Ready-to-Queue Utilities Built In</h3>
+          <ul>
+            <li>Auto-tunes CS2 NVIDIA DRS profile (Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off) &amp; safely disables unused NVIDIA HDMI Audio</li>
+            <li><strong>Launch Steam (No Core 0):</strong> Dynamic CPU mask excluding CPU 0 &amp; 1 for FACEIT AC</li>
+            <li><strong>CS2 Match Mode</strong> &amp; <strong>1-Click Shader/Temp Cache Cleaner</strong></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="nvidia-oc">
+      <div class="gpu-panel">
+        <span class="card-tag" style="color:#34D399;">INTELLIGENT HARDWARE DETECTION • NVIDIA ONLY</span>
+        <h2 class="sec-title">1-Click Smart NVIDIA GPU Auto-Overclock</h2>
+        <p class="sec-sub" style="margin-bottom:18px;">
+          Detects your exact NVIDIA card, silently installs <strong>MSI Afterburner</strong> via <code>winget</code> if missing, builds your exact PCI <code>.cfg</code> profile dynamically, applies a safe stock-voltage CS2 overclock, and <strong>immediately closes Afterburner (0% background polling)</strong>. AMD Radeon &amp; Intel GPUs are automatically detected and safely skipped.
+        </p>
+
+        <div class="gpu-controls">
+          <input type="text" id="gpuSearch" class="gpu-search" placeholder="Search your NVIDIA GPU (e.g. 4070 Ti SUPER, 5080, 3060 Ti, Laptop)..." oninput="renderGpuTable()" />
+        </div>
+
+        <div class="gpu-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>NVIDIA GPU Model</th>
+                <th>Core Offset</th>
+                <th>Memory Offset</th>
+                <th>Power Limit</th>
+                <th>Safety Notes</th>
+              </tr>
+            </thead>
+            <tbody id="gpuTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="safety">
+      <h2 class="sec-title">Safety &amp; Transparency Guarantees</h2>
+      <p class="sec-sub">Built to help competitive CS2 players get clean frametimes without breaking Windows security or risking anti-cheat compatibility.</p>
+      <div class="grid">
+        <div class="card">
+          <h3>Zero Sketchy Binaries</h3>
+          <p>Everything runs from a single, inspectable PowerShell script using native Windows APIs (<code>powercfg</code>, <code>netsh</code>, <code>NetAdapter</code>, NVAPI DRS, WMI/CIM, WPF). No compiled mystery EXEs or custom kernel drivers.</p>
+        </div>
+        <div class="card">
+          <h3>Anti-Cheat Security Preserved</h3>
+          <p>Never disables VBS, HVCI (Memory Integrity), Secure Boot, TPM 2.0, or Windows Defender Real-Time Protection. Fully compatible with <strong>FACEIT Anti-Cheat, VAC, Riot Vanguard, EAC, and BattlEye</strong>.</p>
+        </div>
+        <div class="card">
+          <h3>1-Click Factory Revert</h3>
+          <p>Before modifying your PC, WinCS2Lab creates a System Restore Point and writes your full original baseline to <code>%USERPROFILE%\WinCS2Lab\baseline_backup.json</code>. Click <strong>Factory Revert All</strong> anytime to restore everything.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-links">
+        <a href="https://github.com/WinOptimusPrime/WinCS2Lab" target="_blank" rel="noopener">WinCS2Lab on GitHub</a>
+        <a href="https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1" target="_blank" rel="noopener">Inspect Raw Script</a>
+        <a href="https://github.com/WinOptimusPrime/WinJitterLab" target="_blank" rel="noopener">WinJitterLab (Bufferbloat Tester)</a>
+      </div>
+      <p>MIT License • Community-built open-source Windows 11 CS2 optimization suite. No personal data or telemetry.</p>
+    </div>
+  </footer>
+
+  <script>
+    const gpuProfiles = [
+      { m: "RTX 5090",           c: "+200 MHz", mem: "+1500 MHz", pl: "100%", n: "Blackwell GDDR7 (stock 100% PL for 12V-2x6 safety)" },
+      { m: "RTX 5080",           c: "+250 MHz", mem: "+1500 MHz", pl: "105%", n: "Blackwell GDDR7 safe stock-voltage curve" },
+      { m: "RTX 5070 Ti",        c: "+250 MHz", mem: "+1500 MHz", pl: "105%", n: "Blackwell GDDR7 safe stock-voltage curve" },
+      { m: "RTX 5070",           c: "+225 MHz", mem: "+1500 MHz", pl: "105%", n: "Blackwell GDDR7 safe stock-voltage curve" },
+      { m: "RTX 5060 Ti / 5060", c: "+200 MHz", mem: "+1200 MHz", pl: "105%", n: "Blackwell GDDR7 safe stock-voltage curve" },
+      { m: "RTX 4090",           c: "+150 MHz", mem: "+1000 MHz", pl: "100%", n: "Ada Lovelace (stock 100% PL for 12VHPWR safety)" },
+      { m: "RTX 4080 SUPER / 4080", c: "+165 MHz", mem: "+1100 MHz", pl: "103%", n: "Ada Lovelace GDDR6X safe stock-voltage curve" },
+      { m: "RTX 4070 Ti SUPER",  c: "+175 MHz", mem: "+1200 MHz", pl: "102%", n: "Ada Lovelace AD103 CS2-verified curve" },
+      { m: "RTX 4070 Ti",        c: "+150 MHz", mem: "+1000 MHz", pl: "102%", n: "Ada Lovelace GDDR6X safe stock-voltage curve" },
+      { m: "RTX 4070 SUPER",     c: "+165 MHz", mem: "+1100 MHz", pl: "103%", n: "Ada Lovelace GDDR6X safe stock-voltage curve" },
+      { m: "RTX 4070",           c: "+160 MHz", mem: "+1000 MHz", pl: "103%", n: "Ada Lovelace safe stock-voltage curve" },
+      { m: "RTX 4060 Ti / 4060", c: "+150 MHz", mem: "+900 MHz",  pl: "105%", n: "Ada Lovelace GDDR6 safe stock-voltage curve" },
+      { m: "RTX 3090 Ti / 3090", c: "+90 MHz",  mem: "+600 MHz",  pl: "100%", n: "Ampere GDDR6X (stock 100% PL for VRAM thermals)" },
+      { m: "RTX 3080 Ti / 3080", c: "+100 MHz", mem: "+650 MHz",  pl: "102%", n: "Ampere GDDR6X safe stock-voltage curve" },
+      { m: "RTX 3070 Ti",        c: "+105 MHz", mem: "+750 MHz",  pl: "102%", n: "Ampere GDDR6X safe stock-voltage curve" },
+      { m: "RTX 3070",           c: "+115 MHz", mem: "+850 MHz",  pl: "103%", n: "Ampere GDDR6 safe stock-voltage curve" },
+      { m: "RTX 3060 Ti",        c: "+120 MHz", mem: "+850 MHz",  pl: "103%", n: "Ampere GDDR6 safe stock-voltage curve" },
+      { m: "RTX 3060 / 3050",    c: "+125 MHz", mem: "+800 MHz",  pl: "105%", n: "Ampere GDDR6 safe stock-voltage curve" },
+      { m: "RTX 2080 Ti / 2080S / 2080", c: "+90 MHz", mem: "+650 MHz", pl: "104%", n: "Turing GDDR6 safe stock-voltage curve" },
+      { m: "RTX 2070S / 2070",   c: "+100 MHz", mem: "+700 MHz",  pl: "104%", n: "Turing GDDR6 safe stock-voltage curve" },
+      { m: "RTX 2060S / 2060",   c: "+105 MHz", mem: "+700 MHz",  pl: "104%", n: "Turing GDDR6 safe stock-voltage curve" },
+      { m: "GTX 1660 Ti / 1660S / 1660", c: "+100 MHz", mem: "+600 MHz", pl: "104%", n: "Turing safe stock-voltage curve" },
+      { m: "GTX 1650 SUPER / 1650", c: "+95 MHz", mem: "+500 MHz", pl: "100%", n: "Turing bus-powered safe curve" },
+      { m: "RTX 40 / 50 Laptop GPU", c: "+100 MHz", mem: "+400 MHz", pl: "100%", n: "Thermal-safe mobile curve (stock power limit)" },
+      { m: "RTX 20 / 30 Laptop GPU", c: "+75 MHz",  mem: "+300 MHz", pl: "100%", n: "Thermal-safe mobile curve (stock power limit)" }
+    ];
+
+    function renderGpuTable() {
+      const q = (document.getElementById('gpuSearch').value || '').toLowerCase().trim();
+      const body = document.getElementById('gpuTableBody');
+      const filtered = gpuProfiles.filter(g => !q || g.m.toLowerCase().includes(q) || g.n.toLowerCase().includes(q));
+      body.innerHTML = filtered.map(g =>
+        `<tr><td><strong>${g.m}</strong></td><td class="mono">${g.c}</td><td class="mono">${g.mem}</td><td class="mono">${g.pl}</td><td style="color:#9CA3AF">${g.n}</td></tr>`
+      ).join('') || `<tr><td colspan="5" style="color:#9CA3AF;text-align:center;">Other modern NVIDIA desktop GPUs use a safe +90 MHz Core / +500 MHz Mem / 100% PL curve. AMD &amp; Intel GPUs are skipped.</td></tr>`;
+    }
+    renderGpuTable();
+
+    function copyCmd() {
+      const text = document.getElementById('irmCmd').textContent.trim();
+      const btn = document.getElementById('copyBtn');
+      navigator.clipboard.writeText(text).then(() => {
+        btn.textContent = 'Copied!';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = 'Copy Command'; btn.classList.remove('copied'); }, 2200);
+      });
+    }
+  </script>
+</body>
+</html>
