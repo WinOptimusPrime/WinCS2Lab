@@ -33,11 +33,13 @@ Before changing a single setting, WinCS2Lab automatically creates a **Windows Sy
 - **Zero-Wake Storage & Bus Latency:** Sets Disk Turn Off = `0`, NVMe Primary & Secondary Idle Timeouts = `0`, AHCI Link Power Management = `0`, Wake Timers = `0`, PCIe ASPM = `0`, and USB Selective Suspend = `0`.
 - **USB Power Saving Off:** Dynamically disables *"Allow the computer to turn off this device to save power"* on all USB Root Hubs and connected USB HID/gaming peripherals.
 
-### 2. Display MPO, DirectX Flip-Model & Per-User Gaming Tweaks
+### 2. Mouse Raw Precision, Display MPO, DirectX Flip-Model & Clean Shell
+- **Mouse Zero-Acceleration & Anti-Interrupt Keys:** Disables Windows *"Enhance pointer precision"* (`MouseSpeed/Threshold1/Threshold2 = 0`) and disables StickyKeys / FilterKeys / ToggleKeys shortcut popups so 5x Shift never tabs you out mid-clutch.
 - **Windows 11 MPO Enabled:** Removes legacy `OverlayTestMode` overrides for lower compositing latency.
 - **CS2 Fullscreen Compatibility Cleanup:** Removes `DISABLEDXMAXIMIZEDWINDOWEDMODE` from `cs2.exe` AppCompat Layers while keeping DPI flags intact.
 - **Windowed Flip-Model & High-Perf GPU:** Enables `SwapEffectUpgradeEnable=1` and explicitly assigns your auto-detected `cs2.exe` to **High Performance GPU** (`GpuPreference=2`).
-- **Windows Game Mode ON / DVR OFF:** Enables Game Mode (`AllowAutoGameMode=1`, `AutoGameModeEnabled=1`) while keeping Game Bar & Game DVR off (`0`), sets `MenuShowDelay=0`, disables `ContentDeliveryManager` background suggestions, and disables `GoogleUpdater` logon wakeups if present.
+- **Windows Game Mode ON / Clean Desktop Shell:** Enables Game Mode (`AllowAutoGameMode=1`, `AutoGameModeEnabled=1`) while keeping Game Bar & Game DVR off (`0`), disables DWM Transparency, Widgets/News, Bing Search web spikes, Windows Copilot, Chat auto-install, `ContentDeliveryManager` suggestions, `GoogleUpdater` logon wakeups, background Device Metadata polling, and silent BitLocker auto-encryption (`LongPathsEnabled=1`).
+- **Optional Safe Bloatware & Recall Cleanup:** Safely removes non-essential consumer bloat (`BingSearch`, `BingNews`, `BingWeather`, `Copilot`, `Edge GameAssist`, `FeedbackHub`, `Clipchamp`, `Solitaire`, `People`, `Maps`, `3DViewer`, `Recall`) while **never touching** Microsoft Store, Xbox/Gaming Services, OneDrive, Outlook, Snipping Tool, Photos, or Windows Hello.
 
 ### 3. RAM, Kernel, Timer, MMCSS & Audio MSI Mode
 - **RAM & NVMe Intelligent Tuning:** Sets `DisablePagingExecutive=1` (on >= 16 GB RAM), disables `MMAgent` Memory Compression / Page Combining / AppPreLaunch (on >= 24 GB RAM), and sets `EnablePrefetcher=0` on SSD/NVMe drives.
@@ -53,9 +55,9 @@ Before changing a single setting, WinCS2Lab automatically creates a **Windows Sy
 - Backs up NVIDIA DRS once, then tunes the `cs2.exe` profile: **Power Management = Prefer Maximum Performance**, **Max Frame Rate = Uncapped (`0`)**, **Shader Cache Size = Unlimited**, **VSync = Off**.
 
 ### 6. Low-Jitter Ethernet & Safe Windows 11 BBRv2
-- Disables NIC `Interrupt Moderation`, `Flow Control`, `EEE`, `Advanced EEE`, `Green Ethernet`, `GigaLite`, `Power Saving`, `LSOv2 (v4/v6)`, and `RSC (v4/v6)` while keeping hardware Checksum Offloads enabled; disables `ms_lldp`, `ms_lltdio`, `ms_rspndr`, and `ms_pacer`.
+- Disables NIC `Interrupt Moderation`, `Flow Control`, `EEE`, `Advanced EEE`, `Green Ethernet`, `GigaLite`, `Power Saving`, `LSOv2 (v4/v6)`, and `RSC (v4/v6)` while keeping hardware Checksum Offloads enabled; sets optimal `TX=512` (when supported), `PowerDownPll=0`, `PnPCapabilities=24`, and disables `ms_lldp`, `ms_lltdio`, `ms_rspndr`, and `ms_pacer`.
 - Disables OS `UDP URO` & `UDP USO`, `TCP RSC`, `Teredo/ISATAP/6to4`, and NetBIOS; sets `AFD FastSend/FastCopyRecv=1500`, `TcpAckFrequency=1`, and `TCPNoDelay=1`.
-- **Safe BBRv2:** Disables IPv4 & IPv6 `loopbacklargemtu` **first** (prevents the Win11 24H2/25H2 loopback crash affecting Steam `steamwebhelper` and local IPC apps), enables `BBR2`, runs **6 live IPv4/IPv6 loopback stress tests**, and **auto-rolls back to CUBIC** if anything fails.
+- **Safe BBRv2 + Kernel Pacing (`pacingprofile=always`):** Disables IPv4 & IPv6 `loopbacklargemtu` **first** (prevents the Win11 24H2/25H2 loopback crash affecting Steam `steamwebhelper` and local IPC apps), enables `BBR2`, runs **6 live IPv4/IPv6 loopback stress tests**, and **auto-rolls back to CUBIC** if anything fails.
 - Optional 1-click **Cloudflare DNS** (`1.1.1.1` / `1.0.0.1` + IPv6).
 
 ---
@@ -80,10 +82,11 @@ Built strictly for **modern NVIDIA GPUs** (automatically detects and skips AMD R
 
 ---
 
-## Built-In Match-Day Utilities
+## Built-In Match-Day Utilities & Live Audits
 
-- **Launch Steam (No Core 0):** Dynamically calculates your CPU's thread mask excluding Core 0 (CPU 0 & 1) and restarts Steam cleanly so `cs2.exe` inherits clean non-Core-0 affinity with FACEIT AC.
-- **CS2 Match Mode:** Closes heavy browsers/background bloat and trims idle working sets while keeping Steam, CS2, FACEIT AC, TeamSpeak 3, and Discord running.
+- **Launch Steam (No Core 0) + Desktop Shortcut:** Dynamically calculates your CPU's thread mask excluding Core 0 (CPU 0 & 1), restarts Steam cleanly so `cs2.exe` inherits clean non-Core-0 affinity with FACEIT AC, and drops a 1-click `Launch_Steam_CS2_NoCore0.bat` shortcut on your Desktop.
+- **CS2 Match Mode & Live Sensor-Polling Detector:** Detects and closes background hardware sensor-polling tools (`HWiNFO`, `RTSS`, `Afterburner`, `Overwolf`, `OpenHardwareMonitor`) + heavy browsers and trims idle working sets to eliminate 1% low frametime spikes while keeping Steam, CS2, FACEIT AC, TeamSpeak 3, and Discord running.
+- **Live RAM EXPO / XMP Speed Check:** Reads real configured DDR4/DDR5 clock speed and flags sticks stuck at stock JEDEC speeds.
 - **Clean Shader & Temp Caches:** Safely clears NVIDIA `DXCache`/`GLCache`/`NV_Cache`, DirectX `D3DSCache`, `%TEMP%`, and `CrashDumps` without touching Steam or CS2 configs.
 
 ---
