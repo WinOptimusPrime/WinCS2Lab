@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    WinCS2Lab v1.2.0 - All-in-One Windows 11 CS2 FPS, Latency & Smart NVIDIA Auto-OC Suite
+    WinCS2Lab v1.3.0 - All-in-One Windows 11 CS2 FPS, Latency & Smart NVIDIA Auto-OC Suite
     Run directly from PowerShell (Administrator recommended):
         irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 
@@ -49,7 +49,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$script:Version    = '1.2.0'
+$script:Version    = '1.3.0'
 $script:DataDir    = Join-Path $env:USERPROFILE 'WinCS2Lab'
 $script:BackupPath = Join-Path $script:DataDir 'baseline_backup.json'
 $script:DrsBakDir  = Join-Path $script:DataDir 'nvidia_drs_backup'
@@ -469,7 +469,13 @@ function Get-SystemAuditSnapshot {
     $kernReg = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel' -ErrorAction SilentlyContinue
     $ptReg   = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' -ErrorAction SilentlyContinue
     $mmcss   = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' -ErrorAction SilentlyContinue
-    $netThrotOff = ($null -ne $mmcss.NetworkThrottlingIndex -and (([int]$mmcss.NetworkThrottlingIndex) -eq -1 -or ([uint32]$mmcss.NetworkThrottlingIndex) -eq [uint32]4294967295))
+    $netThrotOff = $false
+    if ($null -ne $mmcss.NetworkThrottlingIndex) {
+        try {
+            $nti64 = [int64]$mmcss.NetworkThrottlingIndex
+            $netThrotOff = ($nti64 -eq -1 -or $nti64 -eq 4294967295)
+        } catch {}
+    }
     $ramKernOk = ($kernReg.GlobalTimerResolutionRequests -eq 1 -and $ptReg.PowerThrottlingOff -eq 1 -and $netThrotOff)
 
     $hdAudioTotal = 0; $hdAudioMsi = 0
@@ -485,48 +491,57 @@ function Get-SystemAuditSnapshot {
     }
     $audioMsiOk = ($hdAudioTotal -eq 0 -or $hdAudioMsi -eq $hdAudioTotal)
 
-    # Services & Tasks check
+    # Services & Tasks check (single batched CIM + Task Scheduler query for ~10x faster startup)
     $svcTargets = Get-WinCS2ServiceTargets -WiredOnlyNoWifi ([bool]$nic -and -not $wifiUp)
+    $svcMap = @{}
+    Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | ForEach-Object { $svcMap[$_.Name] = $_.StartMode }
     $svcOkCount = 0
     foreach ($k in $svcTargets.Keys) {
-        $s = Get-CimInstance Win32_Service -Filter "Name='$k'" -ErrorAction SilentlyContinue
-        if (-not $s -or $s.StartMode -eq $svcTargets[$k]) { $svcOkCount++ }
+        if (-not $svcMap.ContainsKey($k) -or $svcMap[$k] -eq $svcTargets[$k]) { $svcOkCount++ }
     }
     $taskTargets = Get-WinCS2TaskTargets
+    $taskMap = @{}
+    Get-ScheduledTask -ErrorAction SilentlyContinue | ForEach-Object { $taskMap[($_.TaskPath + $_.TaskName)] = $_.State.ToString() }
     $taskFound = 0; $taskDisabled = 0
     foreach ($t in $taskTargets) {
-        $gt = Get-ScheduledTask -TaskPath $t.Path -TaskName $t.Name -ErrorAction SilentlyContinue
-        if ($gt) {
+        $tk = $t.Path + $t.Name
+        if ($taskMap.ContainsKey($tk)) {
             $taskFound++
-            if ($gt.State -eq 'Disabled') { $taskDisabled++ }
+            if ($taskMap[$tk] -eq 'Disabled') { $taskDisabled++ }
         }
     }
 
-    # Network / BBRv2 / Loopback safety
+    # Network / BBRv2 / Loopback safety (multilingual disabled regex for international Win11 installs)
+    $disRx = 'disabled|deaktiviert|d.sactiv|deshabilitado|uitgeschakeld|wy.{1,2}czony|desativado|disabilitato'
     $inet = Get-NetTCPSetting -SettingName 'Internet' -ErrorAction SilentlyContinue
     $cong = if ($inet) { [string]$inet.CongestionProvider } else { 'Unknown' }
-    $udpGl = (netsh int udp show global 2>$null) -join "`n"
-    $uroOff = ($udpGl -match 'Receive Offload State\s*:\s*disabled')
-    $usoOff = ($udpGl -match 'Send Offload State\s*:\s*disabled')
-    $v4Lb = ((netsh int ipv4 show global 2>$null | Select-String 'Loopback Large Mtu') -join '') -match 'disabled'
-    $v6Lb = ((netsh int ipv6 show global 2>$null | Select-String 'Loopback Large Mtu') -join '') -match 'disabled'
+    $udpLines = @(netsh int udp show global 2>$null | Where-Object { $_ -match ':' })
+    $uroOff = ($udpLines.Count -ge 1 -and ($udpLines[0] -match $disRx))
+    $usoOff = ($udpLines.Count -ge 2 -and ($udpLines[1] -match $disRx))
+    $v4LbLine = (netsh int ipv4 show global 2>$null | Select-String 'Loopback.*Mtu|Mtu.*Loopback' | Select-Object -First 1) -join ''
+    $v6LbLine = (netsh int ipv6 show global 2>$null | Select-String 'Loopback.*Mtu|Mtu.*Loopback' | Select-Object -First 1) -join ''
+    $v4Lb = ($v4LbLine -match $disRx)
+    $v6Lb = ($v6LbLine -match $disRx)
     $pacerOff = $true
     if ($nic) {
         $pc = Get-NetAdapterBinding -Name $nic.Name -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue
         if ($pc) { $pacerOff = (-not $pc.Enabled) }
     }
-    $netOk = ($cong -eq 'BBR2' -and $v4Lb -and $v6Lb -and $uroOff -and $usoOff)
 
     # Anti-cheat & security
     $dg = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue
     $vbsOn = ($dg -and $dg.VirtualizationBasedSecurityStatus -eq 2)
     $mp = Get-MpComputerStatus -ErrorAction SilentlyContinue
     $defOn = ($mp -and $mp.RealTimeProtectionEnabled)
-    $faceit = Get-CimInstance Win32_Service -Filter "Name='FACEITService' OR Name='FACEIT'" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $faceit = ($svcMap.ContainsKey('FACEITService') -or $svcMap.ContainsKey('FACEIT'))
+
+    # CPU-architecture-aware power plan readiness check
+    $planTargetOk = if ($isAmd -or $isHybridIntel) { $activePlanGuid -eq '381b4222-f694-41f0-9685-ff5bb260df2e' } else { $true }
+    $powerOk = ($planTargetOk -and $nvmeZero -and $aspmZero)
 
     # Compute overall optimization score (0-100%)
     $checks = @(
-        ($activePlanGuid -eq '381b4222-f694-41f0-9685-ff5bb260df2e' -and $nvmeZero -and $aspmZero),
+        $powerOk,
         ($usbStillOn -eq 0),
         ($mouseRawOk -and $stickyOff),
         ($mpoEnabled -and $flipModelOk -and $cs2GpuPrefOk),
@@ -543,7 +558,7 @@ function Get-SystemAuditSnapshot {
     $score  = [int][math]::Round(($passed / $checks.Count) * 100, 0)
 
     $checklist = @(
-        [PSCustomObject]@{ Category = 'Power Plan, NVMe & PCIe ASPM'; Ok = ($activePlanGuid -eq '381b4222-f694-41f0-9685-ff5bb260df2e' -and $nvmeZero -and $aspmZero); Detail = "$activePlanName | NVMeIdle=0:$nvmeZero | ASPM=0:$aspmZero" },
+        [PSCustomObject]@{ Category = 'Power Plan, NVMe & PCIe ASPM'; Ok = $powerOk; Detail = "$activePlanName | NVMeIdle=0:$nvmeZero | ASPM=0:$aspmZero" },
         [PSCustomObject]@{ Category = 'USB Hubs & Peripheral Power';   Ok = ($usbStillOn -eq 0); Detail = "$($usbDevs.Count) devices checked, $usbStillOn still power-saving" },
         [PSCustomObject]@{ Category = 'Mouse Raw Input & StickyKeys';  Ok = ($mouseRawOk -and $stickyOff); Detail = "PointerAccelOff:$mouseRawOk | StickyKeysPopupOff:$stickyOff" },
         [PSCustomObject]@{ Category = 'Display MPO & DX Flip-Model';   Ok = ($mpoEnabled -and $flipModelOk -and $cs2GpuPrefOk); Detail = "MPO:$mpoEnabled | FlipModel:$flipModelOk | CS2 HighPerf:$cs2GpuPrefOk" },
@@ -724,19 +739,27 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
     $activePlanLine = (powercfg /getactivescheme 2>$null) -join ''
     $activeGuid = if ($activePlanLine -match '([0-9a-fA-F-]{36})') { $Matches[1] } else { '381b4222-f694-41f0-9685-ff5bb260df2e' }
 
-    # Services
+    # Services (single batched CIM call)
     $svcTargets = Get-WinCS2ServiceTargets -WiredOnlyNoWifi ([bool]$nic -and -not $wifiUp)
+    $allSvcs = @{}
+    Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | ForEach-Object { $allSvcs[$_.Name] = $_ }
     $svcBak = [ordered]@{}
     foreach ($sn in $svcTargets.Keys) {
-        $s = Get-CimInstance Win32_Service -Filter "Name='$sn'" -ErrorAction SilentlyContinue
-        if ($s) { $svcBak[$sn] = @{ StartMode = $s.StartMode; State = $s.State } }
+        if ($allSvcs.ContainsKey($sn)) {
+            $s = $allSvcs[$sn]
+            $svcBak[$sn] = @{ StartMode = $s.StartMode; State = $s.State }
+        }
     }
 
-    # Tasks
+    # Tasks (single batched Task Scheduler call)
+    $allTasks = @{}
+    Get-ScheduledTask -ErrorAction SilentlyContinue | ForEach-Object { $allTasks[($_.TaskPath + $_.TaskName)] = $_.State.ToString() }
     $taskBak = @()
     foreach ($t in (Get-WinCS2TaskTargets)) {
-        $gt = Get-ScheduledTask -TaskPath $t.Path -TaskName $t.Name -ErrorAction SilentlyContinue
-        if ($gt) { $taskBak += @{ Path = $t.Path; Name = $t.Name; State = $gt.State.ToString() } }
+        $tk = $t.Path + $t.Name
+        if ($allTasks.ContainsKey($tk)) {
+            $taskBak += @{ Path = $t.Path; Name = $t.Name; State = $allTasks[$tk] }
+        }
     }
 
     # USB Power
@@ -763,6 +786,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
 
     # User & Kernel Registry
     $gb     = Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue
+    $dvr    = Get-ItemProperty 'HKCU:\System\GameConfigStore' -ErrorAction SilentlyContinue
     $dx     = Get-ItemProperty 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' -ErrorAction SilentlyContinue
     $dsk    = Get-ItemProperty 'HKCU:\Control Panel\Desktop' -ErrorAction SilentlyContinue
     $mouse  = Get-ItemProperty 'HKCU:\Control Panel\Mouse' -ErrorAction SilentlyContinue
@@ -774,6 +798,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
     $expPol = Get-ItemProperty 'HKCU:\Software\Policies\Microsoft\Windows\Explorer' -ErrorAction SilentlyContinue
     $copPol = Get-ItemProperty 'HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot' -ErrorAction SilentlyContinue
     $dshPol = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' -ErrorAction SilentlyContinue
+    $commRg = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Communications' -ErrorAction SilentlyContinue
     $fsReg  = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction SilentlyContinue
     $dmReg  = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Device Metadata' -ErrorAction SilentlyContinue
     $blReg  = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\BitLocker' -ErrorAction SilentlyContinue
@@ -783,23 +808,42 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
     $krReg  = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel' -ErrorAction SilentlyContinue
     $ptReg  = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' -ErrorAction SilentlyContinue
     $mmcss  = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' -ErrorAction SilentlyContinue
+    $mmGame = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games' -ErrorAction SilentlyContinue
     $doReg  = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' -ErrorAction SilentlyContinue
     $afd    = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' -ErrorAction SilentlyContinue
 
     # NIC & TCP/UDP
     $nicAdv = @{}
-    $nicName = $null; $pacerEn = $true; $dnsV4 = @(); $dnsV6 = @()
+    $nicBindings = @{}
+    $nicName = $null; $nicGuid = $null; $pacerEn = $true; $dnsV4 = @(); $dnsV6 = @()
+    $tcpAck = $null; $tcpNd = $null; $nbOpt = $null; $nicPnp = $null; $nicPll = $null; $nicClsPath = $null
     if ($nic) {
         $nicName = $nic.Name
+        $nicGuid = $nic.InterfaceGuid
         Get-NetAdapterAdvancedProperty -Name $nicName -ErrorAction SilentlyContinue | ForEach-Object {
             if ($_.RegistryKeyword) { $nicAdv[$_.RegistryKeyword] = ($_.RegistryValue -join ',') }
         }
-        $pc = Get-NetAdapterBinding -Name $nicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue
-        if ($pc) { $pacerEn = [bool]$pc.Enabled }
-        $d4 = Get-DnsClientServerAddress -InterfaceAlias $nicName -AddressFamily IPv4 -ErrorAction SilentlyContinue
-        $d6 = Get-DnsClientServerAddress -InterfaceAlias $nicName -AddressFamily IPv6 -ErrorAction SilentlyContinue
-        if ($d4) { $dnsV4 = @($d4.ServerAddresses) }
-        if ($d6) { $dnsV6 = @($d6.ServerAddresses) }
+        foreach ($cid in @('ms_pacer','ms_lldp','ms_lltdio','ms_rspndr')) {
+            $b = Get-NetAdapterBinding -Name $nicName -ComponentID $cid -ErrorAction SilentlyContinue
+            if ($b) { $nicBindings[$cid] = [bool]$b.Enabled }
+        }
+        if ($nicBindings.ContainsKey('ms_pacer')) { $pacerEn = $nicBindings['ms_pacer'] }
+        # Only save static (non-DHCP) DNS servers so revert knows whether to restore static DNS or DHCP
+        $ipIfaceV4 = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$nicGuid" -ErrorAction SilentlyContinue
+        $ipIfaceV6 = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\$nicGuid" -ErrorAction SilentlyContinue
+        if ($ipIfaceV4 -and $ipIfaceV4.NameServer) { $dnsV4 = @($ipIfaceV4.NameServer -split '[,\s]+' | Where-Object { $_ }) }
+        if ($ipIfaceV6 -and $ipIfaceV6.NameServer) { $dnsV6 = @($ipIfaceV6.NameServer -split '[,\s]+' | Where-Object { $_ }) }
+        if ($ipIfaceV4) { $tcpAck = $ipIfaceV4.TcpAckFrequency; $tcpNd = $ipIfaceV4.TCPNoDelay }
+        $nbReg = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces\Tcpip_$nicGuid" -ErrorAction SilentlyContinue
+        if ($nbReg) { $nbOpt = $nbReg.NetbiosOptions }
+        Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | ForEach-Object {
+            $gp = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+            if ($gp.NetCfgInstanceId -ieq $nicGuid) {
+                $nicClsPath = $_.PSPath
+                $nicPnp = $gp.PnPCapabilities
+                $nicPll = $gp.PowerDownPll
+            }
+        }
     }
     $inet  = Get-NetTCPSetting -SettingName 'Internet' -ErrorAction SilentlyContinue
     $inetC = Get-NetTCPSetting -SettingName 'InternetCustom' -ErrorAction SilentlyContinue
@@ -816,6 +860,8 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         UserSettings              = @{
             AllowAutoGameMode           = $gb.AllowAutoGameMode
             AutoGameModeEnabled         = $gb.AutoGameModeEnabled
+            UseNexusForGameBarEnabled   = $gb.UseNexusForGameBarEnabled
+            GameDVR_Enabled             = $dvr.GameDVR_Enabled
             DirectXUserGlobalSettings   = $dx.DirectXUserGlobalSettings
             Cs2Exe                      = $cs2.Cs2Exe
             Cs2GpuPreference            = if ($cs2.Cs2Exe) { $dx.($cs2.Cs2Exe) } else { $null }
@@ -836,6 +882,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         KernelAndSystem           = @{
             OverlayTestMode                  = if ($dwm) { $dwm.OverlayTestMode } else { $null }
             AllowNewsAndInterests            = $dshPol.AllowNewsAndInterests
+            ConfigureChatAutoInstall         = $commRg.ConfigureChatAutoInstall
             LongPathsEnabled                 = $fsReg.LongPathsEnabled
             PreventDeviceMetadataFromNetwork = $dmReg.PreventDeviceMetadataFromNetwork
             PreventDeviceEncryption          = $blReg.PreventDeviceEncryption
@@ -845,12 +892,24 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
             PowerThrottlingOff               = $ptReg.PowerThrottlingOff
             NetworkThrottlingIndex           = $mmcss.NetworkThrottlingIndex
             SystemResponsiveness             = $mmcss.SystemResponsiveness
+            GamesGpuPriority                 = $mmGame.'GPU Priority'
+            GamesPriority                    = $mmGame.Priority
+            GamesSchedulingCategory          = $mmGame.'Scheduling Category'
+            GamesSfioPriority                = $mmGame.'SFIO Priority'
             DODownloadMode                   = $doReg.DODownloadMode
             AfdFastSend                      = $afd.FastSendDatagramThreshold
             AfdFastCopy                      = $afd.FastCopyReceiveThreshold
         }
         Network                   = @{
             NicName                  = $nicName
+            NicGuid                  = $nicGuid
+            NicClassPath             = $nicClsPath
+            PnPCapabilities          = $nicPnp
+            PowerDownPll             = $nicPll
+            TcpAckFrequency          = $tcpAck
+            TCPNoDelay               = $tcpNd
+            NetbiosOptions           = $nbOpt
+            Bindings                 = $nicBindings
             AdvancedProperties       = $nicAdv
             MsPacerEnabled           = $pacerEn
             DnsIPv4                  = $dnsV4
@@ -1167,11 +1226,19 @@ function Invoke-FullCs2OptimizeAction {
                 $nicChanged++
             }
         }
-        # Optimal TX Ring Buffer = 512 (best measured low-jitter upload with BBRv2 + pacing=always)
+        # Optimal TX Ring Buffer = 512 (safe across Realtek, Intel, Killer & Aquantia drivers)
         $txProp = $existing | Where-Object { $_.RegistryKeyword -eq '*TransmitBuffers' }
-        if ($txProp -and $txProp.NumericParameterMinValue -le 512 -and $txProp.NumericParameterMaxValue -ge 512 -and (($txProp.RegistryValue -join ',') -ne '512')) {
-            Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword '*TransmitBuffers' -RegistryValue 512 -NoRestart -ErrorAction SilentlyContinue
-            $nicChanged++
+        if ($txProp -and (($txProp.RegistryValue -join ',') -ne '512')) {
+            $txSupports512 = $false
+            if ($null -ne $txProp.NumericParameterMinValue -and $null -ne $txProp.NumericParameterMaxValue) {
+                if ([int]$txProp.NumericParameterMinValue -le 512 -and [int]$txProp.NumericParameterMaxValue -ge 512) { $txSupports512 = $true }
+            } elseif ($txProp.ValidRegistryValues -contains '512') {
+                $txSupports512 = $true
+            }
+            if ($txSupports512) {
+                Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword '*TransmitBuffers' -RegistryValue 512 -NoRestart -ErrorAction SilentlyContinue
+                $nicChanged++
+            }
         }
         foreach ($comp in @('ms_lldp', 'ms_lltdio', 'ms_rspndr', 'ms_pacer')) {
             $b = Get-NetAdapterBinding -Name $nic.Name -ComponentID $comp -ErrorAction SilentlyContinue
@@ -1323,68 +1390,74 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
     foreach ($pr in @($bak.AddedDefenderProcesses)) { if ($pr) { Remove-MpPreference -ExclusionProcess $pr -ErrorAction SilentlyContinue } }
 
     # 7. User & Shell Settings (full 100% restore)
-    $us = $bak.UserSettings
-    if ($us) {
-        $restoreStr = {
-            param($path, $name, $val)
-            if (-not (Test-Path $path)) { return }
-            if ($null -eq $val) { Remove-ItemProperty -Path $path -Name $name -ErrorAction SilentlyContinue }
-            else { Set-ItemProperty -Path $path -Name $name -Value ([string]$val) -Type String -ErrorAction SilentlyContinue }
-        }
-        $restoreDwU = {
-            param($path, $name, $val)
-            if (-not (Test-Path $path)) { return }
-            if ($null -eq $val) { Remove-ItemProperty -Path $path -Name $name -ErrorAction SilentlyContinue }
-            else { Set-ItemProperty -Path $path -Name $name -Value ([int]$val) -Type DWord -ErrorAction SilentlyContinue }
-        }
-        & $restoreDwU 'HKCU:\Software\Microsoft\GameBar' 'AllowAutoGameMode' $us.AllowAutoGameMode
-        & $restoreDwU 'HKCU:\Software\Microsoft\GameBar' 'AutoGameModeEnabled' $us.AutoGameModeEnabled
-        & $restoreStr 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' 'DirectXUserGlobalSettings' $us.DirectXUserGlobalSettings
-        if ($us.Cs2Exe) {
-            & $restoreStr 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' $us.Cs2Exe $us.Cs2GpuPreference
-        }
-        & $restoreDwU 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'ContentDeliveryAllowed' $us.ContentDeliveryAllowed
-        & $restoreDwU 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'OemPreInstalledAppsEnabled' $us.OemPreInstalledAppsEnabled
-        & $restoreDwU 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'PreInstalledAppsEnabled' $us.PreInstalledAppsEnabled
-        & $restoreStr 'HKCU:\Control Panel\Mouse' 'MouseSpeed' $us.MouseSpeed
-        & $restoreStr 'HKCU:\Control Panel\Mouse' 'MouseThreshold1' $us.MouseThreshold1
-        & $restoreStr 'HKCU:\Control Panel\Mouse' 'MouseThreshold2' $us.MouseThreshold2
-        & $restoreStr 'HKCU:\Control Panel\Accessibility\StickyKeys' 'Flags' $us.StickyKeysFlags
-        & $restoreStr 'HKCU:\Control Panel\Accessibility\ToggleKeys' 'Flags' $us.ToggleKeysFlags
-        & $restoreStr 'HKCU:\Control Panel\Accessibility\Keyboard Response' 'Flags' $us.KeyboardResponseFlags
-        & $restoreStr 'HKCU:\Control Panel\Desktop' 'MenuShowDelay' $us.MenuShowDelay
-        & $restoreDwU 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' 'EnableTransparency' $us.EnableTransparency
-        & $restoreDwU 'HKCU:\Software\Policies\Microsoft\Windows\Explorer' 'DisableSearchBoxSuggestions' $us.DisableSearchBoxSuggestions
-        & $restoreDwU 'HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot' 'TurnOffWindowsCopilot' $us.TurnOffWindowsCopilot
+    $restoreDwSafe = {
+        param($path, $name, $val)
+        if (-not (Test-Path $path)) { return }
+        if ($null -eq $val) { Remove-ItemProperty -Path $path -Name $name -ErrorAction SilentlyContinue; return }
+        try {
+            $v64 = [int64]$val
+            $dwVal = if ($v64 -gt 2147483647) { [uint32]$v64 } else { [int]$v64 }
+            Set-ItemProperty -Path $path -Name $name -Value $dwVal -Type DWord -ErrorAction SilentlyContinue
+        } catch {}
+    }
+    $restoreStrSafe = {
+        param($path, $name, $val)
+        if (-not (Test-Path $path)) { return }
+        if ($null -eq $val) { Remove-ItemProperty -Path $path -Name $name -ErrorAction SilentlyContinue }
+        else { Set-ItemProperty -Path $path -Name $name -Value ([string]$val) -Type String -ErrorAction SilentlyContinue }
     }
 
-    # 8. Kernel & Registry
+    $us = $bak.UserSettings
+    if ($us) {
+        & $restoreDwSafe  'HKCU:\Software\Microsoft\GameBar' 'AllowAutoGameMode' $us.AllowAutoGameMode
+        & $restoreDwSafe  'HKCU:\Software\Microsoft\GameBar' 'AutoGameModeEnabled' $us.AutoGameModeEnabled
+        & $restoreDwSafe  'HKCU:\Software\Microsoft\GameBar' 'UseNexusForGameBarEnabled' $us.UseNexusForGameBarEnabled
+        & $restoreDwSafe  'HKCU:\System\GameConfigStore' 'GameDVR_Enabled' $us.GameDVR_Enabled
+        & $restoreStrSafe 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' 'DirectXUserGlobalSettings' $us.DirectXUserGlobalSettings
+        if ($us.Cs2Exe) {
+            & $restoreStrSafe 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' $us.Cs2Exe $us.Cs2GpuPreference
+        }
+        & $restoreDwSafe  'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'ContentDeliveryAllowed' $us.ContentDeliveryAllowed
+        & $restoreDwSafe  'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'OemPreInstalledAppsEnabled' $us.OemPreInstalledAppsEnabled
+        & $restoreDwSafe  'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'PreInstalledAppsEnabled' $us.PreInstalledAppsEnabled
+        & $restoreStrSafe 'HKCU:\Control Panel\Mouse' 'MouseSpeed' $us.MouseSpeed
+        & $restoreStrSafe 'HKCU:\Control Panel\Mouse' 'MouseThreshold1' $us.MouseThreshold1
+        & $restoreStrSafe 'HKCU:\Control Panel\Mouse' 'MouseThreshold2' $us.MouseThreshold2
+        & $restoreStrSafe 'HKCU:\Control Panel\Accessibility\StickyKeys' 'Flags' $us.StickyKeysFlags
+        & $restoreStrSafe 'HKCU:\Control Panel\Accessibility\ToggleKeys' 'Flags' $us.ToggleKeysFlags
+        & $restoreStrSafe 'HKCU:\Control Panel\Accessibility\Keyboard Response' 'Flags' $us.KeyboardResponseFlags
+        & $restoreStrSafe 'HKCU:\Control Panel\Desktop' 'MenuShowDelay' $us.MenuShowDelay
+        & $restoreDwSafe  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' 'EnableTransparency' $us.EnableTransparency
+        & $restoreDwSafe  'HKCU:\Software\Policies\Microsoft\Windows\Explorer' 'DisableSearchBoxSuggestions' $us.DisableSearchBoxSuggestions
+        & $restoreDwSafe  'HKCU:\Software\Policies\Microsoft\Windows\WindowsCopilot' 'TurnOffWindowsCopilot' $us.TurnOffWindowsCopilot
+    }
+
+    # 8. Kernel & Registry (overflow-safe DWord restore)
     $ks = $bak.KernelAndSystem
     if ($ks) {
-        $restoreDw = {
-            param($path, $name, $val)
-            if (-not (Test-Path $path)) { return }
-            if ($null -eq $val) { Remove-ItemProperty -Path $path -Name $name -ErrorAction SilentlyContinue }
-            else { Set-ItemProperty -Path $path -Name $name -Value ([int]$val) -Type DWord -ErrorAction SilentlyContinue }
-        }
-        & $restoreDw 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' 'OverlayTestMode' $ks.OverlayTestMode
-        & $restoreDw 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' 'AllowNewsAndInterests' $ks.AllowNewsAndInterests
-        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' 'LongPathsEnabled' $ks.LongPathsEnabled
-        & $restoreDw 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Device Metadata' 'PreventDeviceMetadataFromNetwork' $ks.PreventDeviceMetadataFromNetwork
-        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Control\BitLocker' 'PreventDeviceEncryption' $ks.PreventDeviceEncryption
-        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' 'DisablePagingExecutive' $ks.DisablePagingExecutive
-        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters' 'EnablePrefetcher' $ks.EnablePrefetcher
-        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel' 'GlobalTimerResolutionRequests' $ks.GlobalTimerResolutionRequests
-        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' 'PowerThrottlingOff' $ks.PowerThrottlingOff
-        & $restoreDw 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' 'NetworkThrottlingIndex' $ks.NetworkThrottlingIndex
-        & $restoreDw 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' 'SystemResponsiveness' $ks.SystemResponsiveness
-        & $restoreDw 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' 'DODownloadMode' $ks.DODownloadMode
-        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastSendDatagramThreshold' $ks.AfdFastSend
-        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastCopyReceiveThreshold' $ks.AfdFastCopy
+        & $restoreDwSafe  'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' 'OverlayTestMode' $ks.OverlayTestMode
+        & $restoreDwSafe  'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' 'AllowNewsAndInterests' $ks.AllowNewsAndInterests
+        & $restoreDwSafe  'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Communications' 'ConfigureChatAutoInstall' $ks.ConfigureChatAutoInstall
+        & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' 'LongPathsEnabled' $ks.LongPathsEnabled
+        & $restoreDwSafe  'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Device Metadata' 'PreventDeviceMetadataFromNetwork' $ks.PreventDeviceMetadataFromNetwork
+        & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Control\BitLocker' 'PreventDeviceEncryption' $ks.PreventDeviceEncryption
+        & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' 'DisablePagingExecutive' $ks.DisablePagingExecutive
+        & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters' 'EnablePrefetcher' $ks.EnablePrefetcher
+        & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel' 'GlobalTimerResolutionRequests' $ks.GlobalTimerResolutionRequests
+        & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' 'PowerThrottlingOff' $ks.PowerThrottlingOff
+        & $restoreDwSafe  'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' 'NetworkThrottlingIndex' $ks.NetworkThrottlingIndex
+        & $restoreDwSafe  'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' 'SystemResponsiveness' $ks.SystemResponsiveness
+        & $restoreDwSafe  'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games' 'GPU Priority' $ks.GamesGpuPriority
+        & $restoreDwSafe  'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games' 'Priority' $ks.GamesPriority
+        & $restoreStrSafe 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games' 'Scheduling Category' $ks.GamesSchedulingCategory
+        & $restoreStrSafe 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games' 'SFIO Priority' $ks.GamesSfioPriority
+        & $restoreDwSafe  'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' 'DODownloadMode' $ks.DODownloadMode
+        & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastSendDatagramThreshold' $ks.AfdFastSend
+        & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastCopyReceiveThreshold' $ks.AfdFastCopy
     }
     try { Enable-MMAgent -MemoryCompression -ErrorAction SilentlyContinue } catch {}
 
-    # 9. Network & TCP/UDP
+    # 9. Network, Bindings, NIC Class & Exact DNS Restore
     $net = $bak.Network
     if ($net) {
         $c1 = if ($net.InternetCongestion) { $net.InternetCongestion.ToLower() } else { 'cubic' }
@@ -1397,11 +1470,30 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
         netsh int udp set global uro=enabled 2>$null | Out-Null
         netsh int udp set global uso=enabled 2>$null | Out-Null
 
+        if ($net.NicGuid) {
+            & $restoreDwSafe "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($net.NicGuid)" 'TcpAckFrequency' $net.TcpAckFrequency
+            & $restoreDwSafe "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($net.NicGuid)" 'TCPNoDelay' $net.TCPNoDelay
+            & $restoreDwSafe "HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces\Tcpip_$($net.NicGuid)" 'NetbiosOptions' $net.NetbiosOptions
+        }
+        if ($net.NicClassPath -and (Test-Path $net.NicClassPath)) {
+            & $restoreDwSafe  $net.NicClassPath 'PnPCapabilities' $net.PnPCapabilities
+            & $restoreStrSafe $net.NicClassPath 'PowerDownPll' $net.PowerDownPll
+        }
         if ($net.NicName) {
-            $pacer = Get-NetAdapterBinding -Name $net.NicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue
-            if ($pacer) {
-                if ($net.MsPacerEnabled -and -not $pacer.Enabled) { Enable-NetAdapterBinding -Name $net.NicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue | Out-Null }
-                if (-not $net.MsPacerEnabled -and $pacer.Enabled) { Disable-NetAdapterBinding -Name $net.NicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue | Out-Null }
+            if ($net.Bindings) {
+                foreach ($bp in $net.Bindings.PSObject.Properties) {
+                    $curB = Get-NetAdapterBinding -Name $net.NicName -ComponentID $bp.Name -ErrorAction SilentlyContinue
+                    if ($curB) {
+                        if ([bool]$bp.Value -and -not $curB.Enabled) { Enable-NetAdapterBinding -Name $net.NicName -ComponentID $bp.Name -ErrorAction SilentlyContinue | Out-Null }
+                        if (-not [bool]$bp.Value -and $curB.Enabled) { Disable-NetAdapterBinding -Name $net.NicName -ComponentID $bp.Name -ErrorAction SilentlyContinue | Out-Null }
+                    }
+                }
+            } else {
+                $pacer = Get-NetAdapterBinding -Name $net.NicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue
+                if ($pacer) {
+                    if ($net.MsPacerEnabled -and -not $pacer.Enabled) { Enable-NetAdapterBinding -Name $net.NicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue | Out-Null }
+                    if (-not $net.MsPacerEnabled -and $pacer.Enabled) { Disable-NetAdapterBinding -Name $net.NicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue | Out-Null }
+                }
             }
             if ($net.AdvancedProperties) {
                 foreach ($p in $net.AdvancedProperties.PSObject.Properties) {
@@ -1410,11 +1502,22 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
                     }
                 }
             }
-            Set-DnsClientServerAddress -InterfaceAlias $net.NicName -ResetServerAddresses -ErrorAction SilentlyContinue
+            $savedDns = @()
+            if ($net.DnsIPv4) { $savedDns += @($net.DnsIPv4) }
+            if ($net.DnsIPv6) { $savedDns += @($net.DnsIPv6) }
+            if ($savedDns.Count -gt 0) {
+                Set-DnsClientServerAddress -InterfaceAlias $net.NicName -ServerAddresses $savedDns -ErrorAction SilentlyContinue
+            } else {
+                Set-DnsClientServerAddress -InterfaceAlias $net.NicName -ResetServerAddresses -ErrorAction SilentlyContinue
+            }
             Restart-NetAdapter -Name $net.NicName -ErrorAction SilentlyContinue
             $null = Wait-NicUp -NicName $net.NicName
         }
     }
+
+    # Remove Desktop No-Core-0 shortcut created by WinCS2Lab
+    $deskBat = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Launch_Steam_CS2_NoCore0.bat'
+    if (Test-Path $deskBat) { Remove-Item -Path $deskBat -Force -ErrorAction SilentlyContinue }
 
     Write-AppLog "=== Factory Revert Complete (baseline from $($bak.SavedAt))! Reboot once to finish restoring. ===" $LogQueue
     return "[OK] Factory Revert complete! Reboot once to finish restoring."
@@ -1473,7 +1576,16 @@ function Invoke-SmartNvidiaOverclockAction {
             Get-Process -Name 'MSIAfterburner','RTSS','RTSSHooksLoader64','EncoderServer','EncoderServer64' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             $abExe = Get-AfterburnerExePath
             if ($abExe) {
-                Write-AppLog "[OK] MSI Afterburner installed cleanly ($pkgId, exit=$($proc.ExitCode))." $LogQueue
+                # Remove any bundled Afterburner/RTSS startup entries so ZERO background polling ever runs on boot
+                foreach ($rk in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run')) {
+                    if (Test-Path $rk) {
+                        (Get-ItemProperty $rk -ErrorAction SilentlyContinue).PSObject.Properties |
+                            Where-Object { $_.Name -match 'MSIAfterburner|RTSS|RivaTuner' } | ForEach-Object {
+                                Remove-ItemProperty -Path $rk -Name $_.Name -ErrorAction SilentlyContinue
+                            }
+                    }
+                }
+                Write-AppLog "[OK] MSI Afterburner installed cleanly ($pkgId, exit=$($proc.ExitCode); RTSS auto-start cleaned)." $LogQueue
                 break
             }
         }
@@ -1612,9 +1724,11 @@ function Invoke-LaunchSteamNoCore0Action([object]$LogQueue = $null) {
         ([uint64]1 -shl $threads) - 1
     }
     $maskHex = ('{0:X}' -f $mask)
-    Write-AppLog "Restarting Steam cleanly with affinity 0x$maskHex (CPUs 2-$($threads - 1), Core 0 freed for OS/DPC)..." $LogQueue
-    Get-Process -Name 'steam','steamwebhelper' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
+    Write-AppLog "Launching Steam cleanly with affinity 0x$maskHex (CPUs 2-$($threads - 1), Core 0 freed for OS/DPC)..." $LogQueue
+    if (Get-Process -Name 'steam','steamwebhelper' -ErrorAction SilentlyContinue) {
+        Get-Process -Name 'steam','steamwebhelper' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+    }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = 'cmd.exe'
     $psi.Arguments = "/c start `"`" /affinity $maskHex `"$($cs2.SteamExe)`""
@@ -1705,7 +1819,7 @@ function Invoke-CleanCachesAction([object]$LogQueue = $null) {
 $script:WpfXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinCS2Lab v1.2 - Windows 11 CS2 Optimizer &amp; Smart NVIDIA Auto-OC"
+        Title="WinCS2Lab v1.3 - Windows 11 CS2 Optimizer &amp; Smart NVIDIA Auto-OC"
         Width="1220" Height="820" MinWidth="1040" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         Background="#09090B" Foreground="#F4F4F5" FontFamily="Segoe UI">
@@ -1780,7 +1894,7 @@ $script:WpfXaml = @"
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="WinCS2Lab" FontSize="22" FontWeight="Bold" Foreground="#F4F4F5"/>
-                        <TextBlock Text=" v1.2" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
+                        <TextBlock Text=" v1.3" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
                         <Border x:Name="AdminBadge" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock x:Name="AdminBadgeText" Text="CHECKING..." FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
                         </Border>
@@ -2139,10 +2253,28 @@ function Start-WinCS2LabGui {
         } @($state)
     }
 
+    $ensureAdminOrElevate = {
+        if (Test-IsAdmin) { return $true }
+        $ans = [Windows.MessageBox]::Show(
+            "Administrator privileges are required to apply or revert system optimizations.`n`nRelaunch WinCS2Lab as Administrator now?",
+            'WinCS2Lab - Administrator Required',
+            [Windows.MessageBoxButton]::YesNo,
+            [Windows.MessageBoxImage]::Information
+        )
+        if ($ans -eq [Windows.MessageBoxResult]::Yes) {
+            try {
+                Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex`""
+                $win.Close()
+            } catch {}
+        }
+        return $false
+    }
+
     # Wire up buttons
     $ctl.BtnRescan.Add_Click({ & $triggerScan })
 
     $ctl.BtnOptimizeAll.Add_Click({
+        if (-not (& $ensureAdminOrElevate)) { return }
         & $runInBackground 'Applying 1-Click Full Windows 11 CS2 + Network Optimizations...' {
             param($st)
             $res = Invoke-FullCs2OptimizeAction -LogQueue $st.LogQueue
@@ -2153,6 +2285,7 @@ function Start-WinCS2LabGui {
     })
 
     $ctl.BtnSmartOc.Add_Click({
+        if (-not (& $ensureAdminOrElevate)) { return }
         & $runInBackground 'Running Intelligent NVIDIA Auto-OC (installing Afterburner if missing)...' {
             param($st)
             $res = Invoke-SmartNvidiaOverclockAction -PersistAtLogon $true -LogQueue $st.LogQueue
@@ -2163,6 +2296,7 @@ function Start-WinCS2LabGui {
     })
 
     $ctl.BtnRevertOc.Add_Click({
+        if (-not (& $ensureAdminOrElevate)) { return }
         & $runInBackground 'Reverting NVIDIA GPU to 100% Stock...' {
             param($st)
             $res = Invoke-RevertNvidiaOverclockAction -LogQueue $st.LogQueue
@@ -2173,6 +2307,7 @@ function Start-WinCS2LabGui {
     })
 
     $ctl.BtnRevertAll.Add_Click({
+        if (-not (& $ensureAdminOrElevate)) { return }
         $ans = [Windows.MessageBox]::Show(
             'Restore every modified Windows setting, service, scheduled task, network property, and GPU clock back to your original saved baseline?',
             'WinCS2Lab - Confirm Factory Revert',
