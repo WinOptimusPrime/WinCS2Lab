@@ -23,7 +23,7 @@ Press **Win + X** &rarr; **Terminal (Admin)** and run:
 irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 ```
 
-> All **11 fine-tuning modules** are enabled by default for instant **1-Click Optimize** — or click **Customize (11/11)** anytime to uncheck anything you prefer to skip (such as Cloudflare DNS, Network, or low-impact edge-case tweaks). Auto-creates a System Restore Point + JSON baseline backup with **1-Click Factory Revert**.
+> All **12 default fine-tuning modules** are enabled for instant **1-Click Optimize** — or click **Customize (12/13)** anytime to uncheck anything you prefer to skip (such as CS2 video config, Cloudflare DNS, Network, or low-impact edge-case tweaks). Auto-creates a System Restore Point + full JSON & CS2 config backup with **1-Click Factory Revert**.
 
 ---
 
@@ -62,15 +62,15 @@ Let's be completely upfront about what to expect:
         <li><strong>AMD Ryzen / X3D &amp; Intel Hybrid Aware:</strong> Activates native Windows <code>Balanced</code> + Windows 11 <strong>Best Performance</strong> power overlay so AMD PPM / V-Cache &amp; Intel Thread Director work properly</li>
         <li>Sets Disk Turn Off, NVMe Primary &amp; Secondary Idle, AHCI LPM, Wake Timers, PCIe ASPM &amp; USB Selective Suspend to <code>0</code></li>
         <li>Disables USB power saving on all USB Root Hubs &amp; gaming peripherals dynamically</li>
-        <li>Auto-creates <strong>Launch_Steam_CS2_NoCore0.bat</strong> on your Desktop (excludes Core 0 / CPU 0 &amp; 1 for maximum 1% lows with FACEIT AC)</li>
+        <li><strong>Default Steam Launch Without Core 0 (8C/16T+ CPUs):</strong> Automatically configures Steam's Desktop, Start Menu &amp; Taskbar shortcuts + auto-start (and drops <code>Launch_Steam_CS2_NoCore0.bat</code>) so Steam always launches with <strong>Core 0 (CPUs 0 &amp; 1) disabled</strong> for clean FACEIT-safe 1% lows — 100% restored on Factory Revert</li>
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>Raw Input, Display MPO, HAGS &amp; Clean Shell</h3>
+      <h3>Raw Input, Display MPO, HAGS &amp; Optimal CS2 Video</h3>
       <ul>
         <li>Disables Windows Mouse Acceleration (<code>Pointer Precision OFF</code>), sets crisp Keyboard repeat (<code>0/31</code>) &amp; disables StickyKeys / FilterKeys mid-clutch popups</li>
         <li>Keeps Windows 11 <strong>MPO</strong> ON, enables <strong>HAGS</strong> (<code>HwSchMode=2</code>), removes <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code>, merges DirectX <strong>Flip-Model + VRR Optimization</strong> (preserving <code>AutoHDR</code>) &amp; sets CS2 High-Performance GPU</li>
-        <li><strong>Read-Only CS2 Video &amp; Reflex Advisory:</strong> Audits <code>cs2_video.txt</code> (never edits your config) for Ambient Occlusion, HDR=Quality &amp; hardware-aware NVIDIA Reflex — treats <code>-noreflex</code> + Reflex Disabled as OK &amp; preferred by top pros on <strong>9800X3D+ @ 1280x960</strong>, while keeping <strong>Reflex Enabled</strong> as the default recommendation for all other setups</li>
+        <li><strong>Optimal CS2 Video &amp; Hardware-Aware Reflex (Backed Up):</strong> Automatically sets <code>AO=OFF</code>, <code>HDR=Performance</code>, <code>VSync=OFF</code>, <code>FSR=OFF</code>, Low Particles &amp; Shaders (leaving your resolution, monitor, MSAA &amp; shadows untouched). On <strong>9800X3D+ @ 1280x960</strong> sets <code>Reflex OFF + -noreflex</code> (preferred by top pros for max 1% lows); enables <strong>NVIDIA Reflex</strong> by default for everyone else (100% restored on Factory Revert)</li>
         <li><strong>Steam Client Low-Overhead Tuning:</strong> Disables Steam WebView GPU acceleration (<code>GPUAccelWebViewsV3=0</code>), H.264 hardware decoding (<code>H264HWAccel=0</code>), smooth scrolling &amp; extra overlay scaling so <code>steamwebhelper.exe</code> stops stealing GPU/DWM cycles while keeping Shift+Tab &amp; invites working</li>
         <li><strong>Win11 Footprint Reduction (Win11Debloat-class):</strong> Disables Background UWP Apps, Startup Serialization Delay, Explorer Background Preloading, Fast Startup (Hiberboot), Storage Sense scans, Windows Suggestions/Lockscreen Tips/Toast ads, Telemetry, Windows/Notepad/Paint AI &amp; Recall, and Edge Startup Boost &amp; Background Mode (preserves Edge passwords, Chrome &amp; Clipboard History)</li>
         <li>Removes <strong>21 safe consumer bloat apps</strong> &amp; Recall (<strong>never touches</strong> Store, Xbox, OneDrive, Outlook, Photos, Snipping Tool, Printers, Local Search, or Hello)</li>
