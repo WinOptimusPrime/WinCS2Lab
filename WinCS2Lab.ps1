@@ -20,7 +20,6 @@
           * 21 safe non-essential services + 43 verified periodic telemetry/CPU-spike scheduled tasks
           * Targeted Windows Defender exclusions for CS2 & FACEIT (Real-Time Protection stays 100% ON)
           * NVIDIA DRS CS2 profile (Prefer Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off)
-          * Optional safe disable of unused NVIDIA HDMI/DP Audio (only if another audio output is active)
           * Low-Jitter Ethernet NIC profile + OS UDP URO/USO OFF + AFD 1500 + Safe Win11 BBRv2
             with IPv4/IPv6 loopbacklargemtu=disable + 6 live loopback stress tests & auto-rollback
       - 1-Click Intelligent NVIDIA GPU Auto-Overclock (strictly NVIDIA; skips AMD/Intel GPUs):
@@ -767,7 +766,6 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         HdAudioMsi                = $msiBak
         AddedDefenderPaths        = @()
         AddedDefenderProcesses    = @()
-        DisabledNvidiaAudioIds    = @()
         UserSettings              = @{
             AllowAutoGameMode         = $gb.AllowAutoGameMode
             AutoGameModeEnabled       = $gb.AutoGameModeEnabled
@@ -811,7 +809,6 @@ function Invoke-FullCs2OptimizeAction {
     param(
         [bool]$IncludeNetwork = $true,
         [bool]$SetCloudflareDns = $true,
-        [bool]$DisableUnusedNvAudio = $true,
         [object]$LogQueue = $null
     )
     if (-not (Test-IsAdmin)) {
@@ -1003,32 +1000,12 @@ function Invoke-FullCs2OptimizeAction {
     }
     Write-AppLog "[OK] Configured $svcChanged services & disabled $taskDisabled periodic CPU-spike tasks." $LogQueue
 
-    # 5. NVIDIA DRS CS2 Profile + Safe Unused NVIDIA HDMI Audio Disable
-    Write-AppLog "--- [5/6] NVIDIA Driver Profile & Audio Cleanup ---" $LogQueue
+    # 5. NVIDIA DRS CS2 Profile
+    Write-AppLog "--- [5/6] NVIDIA Driver Profile (NVAPI DRS) ---" $LogQueue
     if ($snap.Gpu.IsNvidia) {
         $null = Invoke-ApplyNvidiaDrsCs2Profile -LogQueue $LogQueue
-        if ($DisableUnusedNvAudio) {
-            # Safety guard: ONLY disable NVIDIA HDMI audio if another non-NVIDIA audio endpoint is active!
-            $otherAudio = Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue |
-                Where-Object { $_.FriendlyName -notmatch 'NVIDIA' -and $_.FriendlyName -notmatch 'HDMI|DisplayPort' }
-            if ($otherAudio) {
-                $nvAudDevs = Get-PnpDevice -Class MEDIA -Status OK -ErrorAction SilentlyContinue |
-                    Where-Object { $_.InstanceId -match 'VEN_10DE' }
-                $disabledIds = @($bJson.DisabledNvidiaAudioIds)
-                foreach ($na in $nvAudDevs) {
-                    try {
-                        Disable-PnpDevice -InstanceId $na.InstanceId -Confirm:$false -ErrorAction Stop
-                        $disabledIds += $na.InstanceId
-                        Write-AppLog "[OK] Disabled unused NVIDIA HDMI/DP Audio ($($na.FriendlyName)) — active headset/speakers untouched." $LogQueue
-                    } catch {}
-                }
-                $bJson.DisabledNvidiaAudioIds = @($disabledIds | Select-Object -Unique)
-            } else {
-                Write-AppLog "[SAFE SKIP] Kept NVIDIA HDMI/DP Audio enabled (no separate non-monitor audio device detected)." $LogQueue
-            }
-        }
     } else {
-        Write-AppLog "[INFO] Non-NVIDIA GPU ($($snap.Gpu.Name)) — skipped NVIDIA DRS/Audio tweaks." $LogQueue
+        Write-AppLog "[INFO] Non-NVIDIA GPU ($($snap.Gpu.Name)) — skipped NVIDIA DRS tweaks." $LogQueue
     }
     $bJson | ConvertTo-Json -Depth 6 | Set-Content -Path $bakPath -Encoding UTF8
 
@@ -1193,13 +1170,7 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
             }
         }
     }
-    # 6. Re-enable NVIDIA HDMI Audio if disabled by WinCS2Lab
-    if ($bak.DisabledNvidiaAudioIds) {
-        foreach ($id in $bak.DisabledNvidiaAudioIds) {
-            Enable-PnpDevice -InstanceId $id -Confirm:$false -ErrorAction SilentlyContinue
-        }
-    }
-    # 7. Defender exclusions added by WinCS2Lab
+    # 6. Defender exclusions added by WinCS2Lab
     foreach ($dp in @($bak.AddedDefenderPaths))     { if ($dp) { Remove-MpPreference -ExclusionPath $dp -ErrorAction SilentlyContinue } }
     foreach ($pr in @($bak.AddedDefenderProcesses)) { if ($pr) { Remove-MpPreference -ExclusionProcess $pr -ErrorAction SilentlyContinue } }
 
@@ -1794,12 +1765,9 @@ $script:WpfXaml = @"
             <DockPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                     <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2" Style="{StaticResource HeroBtn}" Margin="0,0,14,0"/>
-                    <StackPanel VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal">
-                            <CheckBox x:Name="ChkIncludeNet" Content="Include Low-Jitter NIC + Safe BBRv2" IsChecked="True" Foreground="#CBD5E1" FontSize="11.5" Margin="0,0,12,0"/>
-                            <CheckBox x:Name="ChkCloudflareDns" Content="Cloudflare DNS (1.1.1.1)" IsChecked="True" Foreground="#CBD5E1" FontSize="11.5"/>
-                        </StackPanel>
-                        <CheckBox x:Name="ChkDisableNvAudio" Content="Disable unused NVIDIA HDMI Audio (only if separate headset/speakers detected)" IsChecked="True" Foreground="#9CA3AF" FontSize="11" Margin="0,4,0,0"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="ChkIncludeNet" Content="Include Low-Jitter NIC + Safe BBRv2" IsChecked="True" Foreground="#CBD5E1" FontSize="12" Margin="0,0,14,0"/>
+                        <CheckBox x:Name="ChkCloudflareDns" Content="Cloudflare DNS (1.1.1.1)" IsChecked="True" Foreground="#CBD5E1" FontSize="12"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -1839,7 +1807,7 @@ function Start-WinCS2LabGui {
         'TxtRamTotal','TxtRamFree','TxtStorage','TxtNetSummary','TxtTcpStatus','TxtSecurity',
         'LstChecklist','TxtLog','TxtOcMatched','TxtOcCurve','TxtOcNote','TxtAbStatus','ChkPersistOc',
         'BtnSmartOc','BtnRevertOc','BtnSteamAffinity','BtnMatchMode','BtnCleanCaches',
-        'BtnOptimizeAll','ChkIncludeNet','ChkCloudflareDns','ChkDisableNvAudio','BtnRescan','BtnRevertAll',
+        'BtnOptimizeAll','ChkIncludeNet','ChkCloudflareDns','BtnRescan','BtnRevertAll',
         'TxtFooter','BarBusy'
     )) {
         $ctl[$name] = $win.FindName($name)
@@ -1979,14 +1947,13 @@ function Start-WinCS2LabGui {
     $ctl.BtnOptimizeAll.Add_Click({
         $incNet = [bool]$ctl.ChkIncludeNet.IsChecked
         $cfDns  = [bool]$ctl.ChkCloudflareDns.IsChecked
-        $nvAud  = [bool]$ctl.ChkDisableNvAudio.IsChecked
         & $runInBackground 'Applying 1-Click Full Windows 11 CS2 Optimizations...' {
-            param($st, $incNet, $cfDns, $nvAud)
-            $res = Invoke-FullCs2OptimizeAction -IncludeNetwork $incNet -SetCloudflareDns $cfDns -DisableUnusedNvAudio $nvAud -LogQueue $st.LogQueue
+            param($st, $incNet, $cfDns)
+            $res = Invoke-FullCs2OptimizeAction -IncludeNetwork $incNet -SetCloudflareDns $cfDns -LogQueue $st.LogQueue
             $st.Snapshot = Get-SystemAuditSnapshot
             $st.SnapDirty = $true
             $st.StatusMsg = $res
-        } @($state, $incNet, $cfDns, $nvAud)
+        } @($state, $incNet, $cfDns)
     })
 
     $ctl.BtnSmartOc.Add_Click({
