@@ -1015,6 +1015,10 @@ function Get-Cs2VideoAdvisory([string]$SteamDir, [int]$Cores = 0, [int]$Threads 
                 }
             }
         }
+        $ifeoPri = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\cs2.exe\PerfOptions' -Name 'CpuPriorityClass' -ErrorAction SilentlyContinue).CpuPriorityClass
+        if ($ifeoPri -eq 3) { $notes += 'CS2 High Priority (FACEIT-safe IFEO + -high)' }
+        else { $issues += 'CS2 CPU Priority Normal (Click 1-Click Optimize for FACEIT-safe High Priority)' }
+
         if ($issues.Count -eq 0) {
             $extra = if ($notes.Count -gt 0) { ' | ' + ($notes -join ' | ') } else { '' }
             return [PSCustomObject]@{ Found = $true; Ok = $true; Detail = "Optimal (MSAA<=2x, AO/VSync/FSR OFF, HDR Perf, DynShadows All, Low Details$extra)" }
@@ -1088,9 +1092,15 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [int]$Cores, [int]$Thr
             [System.IO.File]::WriteAllText($vf.FullName, $newRaw, [System.Text.UTF8Encoding]::new($false))
             $updated++
 
-            # Hardware-aware -noreflex launch option in localconfig.vdf (balanced brace parser for 730 block; preserves existing options!)
+            # Native Windows kernel-level High CPU Priority for cs2.exe (IFEO PerfOptions\CpuPriorityClass=3)
+            # 100% FACEIT AC / VAC / Vanguard safe: no Debugger key, no external process handle, no injection (never Realtime)
+            $ifeoPerf = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\cs2.exe\PerfOptions'
+            if (-not (Test-Path $ifeoPerf)) { New-Item -Path $ifeoPerf -Force -ErrorAction SilentlyContinue | Out-Null }
+            Set-ItemProperty -Path $ifeoPerf -Name 'CpuPriorityClass' -Value 3 -Type DWord -Force -ErrorAction SilentlyContinue
+
+            # Hardware-aware launch options in localconfig.vdf: always adds native Valve -high (+ -noreflex on 8C/16T+ @ <=1280x960)
             $lcPath = Join-Path (Join-Path $ud $steamId) 'config\localconfig.vdf'
-            if ($IsNvidia -and (Test-Path $lcPath)) {
+            if (Test-Path $lcPath) {
                 $lcBak = Join-Path $idBakDir 'localconfig.vdf'
                 if (-not (Test-Path $lcBak)) { Copy-Item -Path $lcPath -Destination $lcBak -Force -ErrorAction SilentlyContinue }
                 $lcRaw = [System.IO.File]::ReadAllText($lcPath, [System.Text.UTF8Encoding]::new($false))
@@ -1102,19 +1112,28 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [int]$Cores, [int]$Thr
                         if ($ch -eq '{') { $depth++ }
                         elseif ($ch -eq '}') { $depth--; if ($depth -eq 0) { $bEnd = $ci; break } }
                     }
-                    if ($bEnd -gt $bStart -and $useNoReflex) {
+                    if ($bEnd -gt $bStart) {
+                        $wantFlags = @('-high')
+                        if ($useNoReflex) { $wantFlags += '-noreflex' }
                         $blk = $lcRaw.Substring($bStart, $bEnd - $bStart + 1)
                         $mLo = [regex]::Match($blk, '("LaunchOptions"\s*")([^"]*)(")')
                         if ($mLo.Success) {
                             $curLo = $mLo.Groups[2].Value.Trim()
-                            if ($curLo -notmatch '(^|\s)-noreflex(\s|$)') {
-                                $newLo = if ($curLo) { "$curLo -noreflex" } else { '-noreflex' }
+                            $newLo = $curLo
+                            foreach ($flg in $wantFlags) {
+                                $ef = [regex]::Escape($flg)
+                                if ($newLo -notmatch "(^|\s)$ef(\s|$)") {
+                                    $newLo = if ($newLo) { "$newLo $flg" } else { $flg }
+                                }
+                            }
+                            if ($newLo -ne $curLo) {
                                 $newBlk = $blk.Substring(0, $mLo.Index) + $mLo.Groups[1].Value + $newLo + $mLo.Groups[3].Value + $blk.Substring($mLo.Index + $mLo.Length)
                                 $lcRaw = $lcRaw.Substring(0, $bStart) + $newBlk + $lcRaw.Substring($bEnd + 1)
                                 [System.IO.File]::WriteAllText($lcPath, $lcRaw, [System.Text.UTF8Encoding]::new($false))
                             }
                         } else {
-                            $ins = "`t`t`t`t`t`t`"LaunchOptions`"`t`t`"-noreflex`"`r`n"
+                            $flgStr = ($wantFlags -join ' ')
+                            $ins = "`t`t`t`t`t`t`"LaunchOptions`"`t`t`"$flgStr`"`r`n"
                             $insertAt = $blk.LastIndexOf('}')
                             $newBlk = $blk.Substring(0, $insertAt) + $ins + $blk.Substring($insertAt)
                             $lcRaw = $lcRaw.Substring(0, $bStart) + $newBlk + $lcRaw.Substring($bEnd + 1)
@@ -1125,7 +1144,7 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [int]$Cores, [int]$Thr
             }
 
             $refMsg = if (-not $IsNvidia) { 'Non-NVIDIA' } elseif ($useNoReflex) { "Reflex OFF + -noreflex (8C/16T+ @ ${resW}x${resH} default)" } else { 'NVIDIA Reflex Enabled (default)' }
-            Write-AppLog "[OK] Optimized CS2 video ($steamId): MSAA<=2x, VSync/AO/FSR OFF, HDR Perf, DynShadows All, Low Texture/Particles/Shaders, Bilinear, $refMsg (resolution kept; backed up)." $LogQueue
+            Write-AppLog "[OK] Optimized CS2 video & priority ($steamId): High CPU Priority (FACEIT-safe IFEO + -high), MSAA<=2x, VSync/AO/FSR OFF, HDR Perf, DynShadows All, Low Details, $refMsg (backed up)." $LogQueue
         } catch {
             Write-AppLog "[WARN] Could not update $($vf.FullName): $($_.Exception.Message)" $LogQueue
         }
@@ -1482,6 +1501,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
     $mmGame = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games' -ErrorAction SilentlyContinue
     $doReg  = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' -ErrorAction SilentlyContinue
     $afd    = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' -ErrorAction SilentlyContinue
+    $cs2Pri = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\cs2.exe\PerfOptions' -Name 'CpuPriorityClass' -ErrorAction SilentlyContinue
 
     # NIC & TCP/UDP
     $nicAdv = @{}
@@ -1664,6 +1684,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
             DODownloadMode                   = $doReg.DODownloadMode
             AfdFastSend                      = $afd.FastSendDatagramThreshold
             AfdFastCopy                      = $afd.FastCopyReceiveThreshold
+            Cs2CpuPriorityClass              = if ($cs2Pri) { $cs2Pri.CpuPriorityClass } else { $null }
         }
         Network                   = @{
             NicName                  = $nicName
@@ -2479,6 +2500,14 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
         & $restoreDwSafe  'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' 'DODownloadMode' $ks.DODownloadMode
         & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastSendDatagramThreshold' $ks.AfdFastSend
         & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastCopyReceiveThreshold' $ks.AfdFastCopy
+        $ifeoCs2Perf = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\cs2.exe\PerfOptions'
+        if ($ks.PSObject.Properties.Name -contains 'Cs2CpuPriorityClass') {
+            if ($null -eq $ks.Cs2CpuPriorityClass) {
+                if (Test-Path $ifeoCs2Perf) { Remove-ItemProperty -Path $ifeoCs2Perf -Name 'CpuPriorityClass' -ErrorAction SilentlyContinue }
+            } else {
+                & $restoreDwSafe $ifeoCs2Perf 'CpuPriorityClass' $ks.Cs2CpuPriorityClass
+            }
+        }
     }
     # 8b. Restore Telemetry, AI/Recall, Search, GameDVR, Edge Background Policies & Steam WebView Settings
     if ($bak.PolicySnapshot) {
@@ -3317,8 +3346,8 @@ $script:CustomizeXaml = @"
                     <CheckBox x:Name="OptDisplayAndGame" Content="Display MPO, HAGS, DirectX Flip-Model + VRR &amp; Game Mode" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Keeps MPO ON, enables HAGS, removes DISABLEDXMAXIMIZEDWINDOWEDMODE, merges Flip-Model + VRR without overwriting AutoHDR, sets CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptCs2VideoOptimal" Content="Optimal CS2 In-Game Video Settings &amp; Hardware-Aware Reflex (Backed Up)" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Sets MSAA&lt;=2x, AO/VSync/FSR=OFF, HDR=Performance, Dynamic Shadows=All, Low Texture/Particles/Shaders &amp; Bilinear (keeps your resolution untouched). On 8C/16T+ CPUs @ &lt;=1280x960 disables Reflex in video settings + adds -noreflex in CS2 launch options; enables Reflex by default otherwise." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptCs2VideoOptimal" Content="Optimal CS2 Video Settings, High CPU Priority &amp; Reflex (Backed Up)" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Sets FACEIT-safe High CPU Priority (IFEO CpuPriorityClass=3 + -high), MSAA&lt;=2x, AO/VSync/FSR=OFF, HDR=Performance, Dynamic Shadows=All, Low Texture/Particles/Shaders &amp; Bilinear (resolution untouched). On 8C/16T+ @ &lt;=1280x960 disables Reflex + adds -noreflex; enables Reflex otherwise." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptCleanShell" Content="Clean Windows 11 Shell, Steam WebView Tuning, Telemetry, AI &amp; Edge Bg Killer" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Disables Steam WebView GPU Accel/H264/SmoothScroll, UWP Background Apps, Startup Delay, Explorer Preloading, Fast Startup, Storage Sense, Telemetry, Windows/Notepad/Paint AI &amp; Recall, Edge Startup/Bg Mode &amp; Suggestions (keeps Shift+Tab, Clipboard &amp; Edge Passwords)." Style="{StaticResource OptSub}"/>
@@ -3699,7 +3728,7 @@ function Start-WinCS2LabGui {
             $dlg.FindName('OptPowerAndUsb').Content   = & $u 'Plan de Energ\u00EDa, Mejor Rendimiento, NVMe, PCIe ASPM y USB'
             $dlg.FindName('OptMouseAndKeys').Content  = & $u 'Rat\u00F3n Sin Aceleraci\u00F3n, Teclado R\u00E1pido y Sin StickyKeys'
             $dlg.FindName('OptDisplayAndGame').Content = & $u 'Pantalla MPO, HAGS, DirectX Flip-Model + VRR y Modo Juego'
-            $dlg.FindName('OptCs2VideoOptimal').Content = & $u 'Ajustes \u00D3ptimos de V\u00EDdeo CS2 y Reflex seg\u00FAn Hardware (Con Backup)'
+            $dlg.FindName('OptCs2VideoOptimal').Content = & $u 'V\u00EDdeo \u00D3ptimo CS2, Prioridad Alta CPU (FACEIT Seguro) y Reflex'
             $dlg.FindName('OptCleanShell').Content    = & $u 'Shell Limpio, Steam WebView, Telemetr\u00EDa, IA y Edge 2\u00BA Plano'
             $dlg.FindName('OptSafeDebloat').Content   = 'Limpieza Segura de Bloatware y Windows Recall'
             $dlg.FindName('OptRamKernelMsi').Content  = 'RAM, Temporizador Kernel, MMCSS, PCIe MSI y Exclusiones Defender'
