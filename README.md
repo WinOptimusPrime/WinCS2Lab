@@ -39,7 +39,7 @@ Before changing a single setting, WinCS2Lab automatically creates a **Windows Sy
 - **CS2 Fullscreen Compatibility Cleanup:** Removes `DISABLEDXMAXIMIZEDWINDOWEDMODE` from `cs2.exe` AppCompat Layers while keeping DPI flags intact.
 - **Windowed Flip-Model & High-Perf GPU:** Enables `SwapEffectUpgradeEnable=1` and explicitly assigns your auto-detected `cs2.exe` to **High Performance GPU** (`GpuPreference=2`).
 - **Windows Game Mode ON / Clean Desktop Shell:** Enables Game Mode (`AllowAutoGameMode=1`, `AutoGameModeEnabled=1`) while keeping Game Bar & Game DVR off (`0`), disables DWM Transparency, Widgets/News, Bing Search web spikes, Windows Copilot, Chat auto-install, `ContentDeliveryManager` suggestions, `GoogleUpdater` logon wakeups, background Device Metadata polling, and silent BitLocker auto-encryption (`LongPathsEnabled=1`).
-- **Optional Safe Bloatware & Recall Cleanup:** Safely removes non-essential consumer bloat (`BingSearch`, `BingNews`, `BingWeather`, `Copilot`, `Edge GameAssist`, `FeedbackHub`, `Clipchamp`, `Solitaire`, `People`, `Maps`, `3DViewer`, `Recall`) while **never touching** Microsoft Store, Xbox/Gaming Services, OneDrive, Outlook, Snipping Tool, Photos, or Windows Hello.
+- **Safe Bloatware & Recall Cleanup:** Safely removes non-essential consumer bloat (`BingSearch`, `BingNews`, `BingWeather`, `Copilot`, `Edge GameAssist`, `FeedbackHub`, `Clipchamp`, `Solitaire`, `People`, `Maps`, `3DViewer`, `Recall`) while **never touching** Microsoft Store, Xbox/Gaming Services, OneDrive, Outlook, Snipping Tool, Photos, or Windows Hello.
 
 ### 3. RAM, Kernel, Timer, MMCSS & Audio MSI Mode
 - **RAM & NVMe Intelligent Tuning:** Sets `DisablePagingExecutive=1` (on >= 16 GB RAM), disables `MMAgent` Memory Compression / Page Combining / AppPreLaunch (on >= 24 GB RAM), and sets `EnablePrefetcher=0` on SSD/NVMe drives.
@@ -58,7 +58,7 @@ Before changing a single setting, WinCS2Lab automatically creates a **Windows Sy
 - Disables NIC `Interrupt Moderation`, `Flow Control`, `EEE`, `Advanced EEE`, `Green Ethernet`, `GigaLite`, `Power Saving`, `LSOv2 (v4/v6)`, and `RSC (v4/v6)` while keeping hardware Checksum Offloads enabled; sets optimal `TX=512` (when supported), `PowerDownPll=0`, `PnPCapabilities=24`, and disables `ms_lldp`, `ms_lltdio`, `ms_rspndr`, and `ms_pacer`.
 - Disables OS `UDP URO` & `UDP USO`, `TCP RSC`, `Teredo/ISATAP/6to4`, and NetBIOS; sets `AFD FastSend/FastCopyRecv=1500`, `TcpAckFrequency=1`, and `TCPNoDelay=1`.
 - **Safe BBRv2 + Kernel Pacing (`pacingprofile=always`):** Disables IPv4 & IPv6 `loopbacklargemtu` **first** (prevents the Win11 24H2/25H2 loopback crash affecting Steam `steamwebhelper` and local IPC apps), enables `BBR2`, runs **6 live IPv4/IPv6 loopback stress tests**, and **auto-rolls back to CUBIC** if anything fails.
-- Optional 1-click **Cloudflare DNS** (`1.1.1.1` / `1.0.0.1` + IPv6).
+- **Cloudflare DNS:** Applies Cloudflare IPv4 & IPv6 DNS (`1.1.1.1` / `1.0.0.1` + IPv6) cleanly (restored on Factory Revert).
 
 ---
 
@@ -69,7 +69,7 @@ Built strictly for **modern NVIDIA GPUs** (automatically detects and skips AMD R
 1. **Auto-Detects Your Exact NVIDIA Card** (desktop vs laptop/mobile) via `nvidia-smi` & PCI PnP properties.
 2. **Auto-Installs MSI Afterburner Silently** via `winget` (`Guru3D.Afterburner.Beta` for RTX 50-series Blackwell; `Guru3D.Afterburner` for RTX 40 / 30 / 20 / GTX 16) if not already installed, and kills RTSS/background polling immediately.
 3. **Dynamically Builds Your Exact PCI Profile File** (`VEN_10DE&DEV_...&BUS_...&DEV_...&FN_....cfg`), writes `Profile1` (card-specific **stock-voltage** safe CS2 OC) & `Profile2` (100% Stock), applies `-Profile1 -m`, and **immediately closes MSI Afterburner** (**0% background CPU/polling overhead**).
-4. **Optional Silent Logon Persistence:** Registers a lightweight Windows logon task that applies `Profile1` and exits cleanly after every reboot.
+4. **Silent Logon Persistence:** Registers a lightweight Windows logon task that applies `Profile1` and exits cleanly after every reboot.
 5. **1-Click Revert GPU to Stock:** Restores `Profile2` (100% stock clocks & power limit) and removes the logon task.
 
 | Series | Models Covered | Strategy |
