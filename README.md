@@ -27,7 +27,7 @@ irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.p
 
 ---
 
-## Honest Expectations — Real-World PCs vs. Clean Windows 11
+## Realistic Expectations — Real-World PCs vs. Clean Windows 11
 
 Let's be completely upfront about what to expect:
 - **On a brand-new, totally clean Windows 11 install**, OS fine-tuning delivers subtle, incremental gains (~2–5% consistency, cleaner frametimes, sub-ms NIC pacing).
@@ -35,9 +35,9 @@ Let's be completely upfront about what to expect:
 - **How WinCS2Lab helps safely:** It cleans the Windows 11 footprint, **scans & flags 26+ known FPS-draining third-party apps with an estimated `% FPS / 1% Low` impact** (so **YOU** can decide what to close or uninstall — WinCS2Lab **never** auto-uninstalls your personal software!), and adds optional stock-voltage NVIDIA Auto-OC (`+4–8%` when GPU-bound).
 - **Zero hidden tricks:** Every module is readable PowerShell, toggleable in **`Customize (11/11)`**, and reversible with **`Factory Revert All`**.
 
-### Honest Impact Breakdown (Measurable vs. Low / Minimal / PC-Dependent)
+### Expected Impact Breakdown (Measurable vs. Low / Minimal / PC-Dependent)
 
-| Category | Expected Impact | Honest Explanation & Trade-Off |
+| Category | Expected Impact | Technical Explanation & Trade-Off |
 | :--- | :--- | :--- |
 | **Penalty Software Audit (RGB / Overlays / AV / Clippers)** | **Up to +10–25% P1 FPS (on bloated PCs)** | Appears **only if you have installed penalty software** (`Overwolf`, `Medal`, `Armoury Crate`, `iCUE`, `Discord`, `Wallpaper Engine`, `Norton/McAfee`, etc.), showing each app's estimated `%` drain + 1-click shortcut to Windows Uninstall Apps. Never auto-uninstalls user apps. |
 | **Smart NVIDIA Stock-Voltage Auto-OC** | **High (+4–8% GPU FPS)** | Real hardware clock/memory headroom when GPU-bound, then closes MSI Afterburner immediately (0% background polling). Skips AMD/Intel safely. |
