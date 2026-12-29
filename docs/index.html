@@ -350,7 +350,7 @@
       <div class="logo">
         <div class="logo-mark">CS</div>
         WinCS2Lab
-        <span class="ver-pill">v1.9.0</span>
+        <span class="ver-pill">v2.0.0</span>
       </div>
       <div class="nav-links">
         <a href="#optimizations" class="hide-sm">Optimizations</a>
@@ -409,13 +409,13 @@
         <div class="app-frame">
           <div class="app-titlebar">
             <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
-            <span>WinCS2Lab v1.9 — Windows 11 CS2 Fine-Tuning, Steam Tuning, Penalty Software &amp; Smart NVIDIA Auto-OC</span>
+            <span>WinCS2Lab v2.0 — Windows 11 CS2 Fine-Tuning, Steam Tuning, Penalty Software &amp; Smart NVIDIA Auto-OC</span>
             <span style="color:#34D399;">ADMIN MODE</span>
           </div>
           <div class="app-body">
             <div class="mock-head">
               <div style="text-align:left;">
-                <div style="font-weight:800;font-size:1rem;">WinCS2Lab <span style="color:#818CF8;font-size:0.78rem;">v1.9</span></div>
+                <div style="font-weight:800;font-size:1rem;">WinCS2Lab <span style="color:#818CF8;font-size:0.78rem;">v2.0</span></div>
                 <div style="font-size:0.74rem;color:#71717A;font-family:var(--mono);margin-top:2px;">Windows 11 Pro &middot; Auto-detected Steam &amp; cs2.exe &middot; FACEIT / VAC / Vanguard Safe</div>
               </div>
               <div class="mock-score"><small>CS2 READINESS</small><b>100%</b></div>
@@ -448,9 +448,9 @@
               <div class="mock-list" style="text-align:left;">
                 <div><span class="ok">[OK]</span> Power Plan, NVMe Idle, PCIe ASPM &amp; USB Power Saving</div>
                 <div><span class="ok">[OK]</span> Mouse Raw Input (Accel Off) &amp; StickyKeys Popups Off</div>
-                <div><span class="ok">[OK]</span> Display MPO ON, DirectX Flip-Model &amp; CS2 High-Perf GPU</div>
-                <div><span class="ok">[OK]</span> Game Mode ON, Telemetry / Windows AI / Edge Bg Boost / DVR Off</div>
-                <div><span class="ok">[OK]</span> Kernel Timer, MMCSS, HD Audio MSI &amp; 30 Services / 54 Tasks</div>
+                <div><span class="ok">[OK]</span> Display MPO ON, HAGS ON, Flip-Model + VRR &amp; CS2 High-Perf GPU</div>
+                <div><span class="ok">[OK]</span> Game Mode ON, Telemetry / Windows AI / Edge Bg Boost / DVR / Steam WebGPU Off</div>
+                <div><span class="ok">[OK]</span> PCIe MSI Mode (GPU/USB/NIC/Audio), Kernel Timer &amp; 30 Services / 54 Tasks</div>
                 <div><span class="ok">[OK]</span> Low-Jitter NIC (TX/RX=512, ms_pacer Off) &amp; Safe Win11 BBRv2</div>
               </div>
               <div class="mock-oc" style="text-align:left;">
@@ -499,11 +499,11 @@
 
         <div class="b-card span-5">
           <div class="b-tag"><i></i>02 &middot; Input &amp; Display Pipeline</div>
-          <h3>Raw Mouse, MPO &amp; DirectX Flip-Model</h3>
+          <h3>Raw Mouse, MPO, HAGS &amp; DirectX Flip-Model + VRR</h3>
           <ul>
-            <li>Disables OS Mouse Acceleration (Pointer Precision OFF) &amp; StickyKeys / FilterKeys popups</li>
-            <li>Keeps Windows 11 <strong>MPO</strong> ON &amp; cleans <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code></li>
-            <li>Enables <code>SwapEffectUpgradeEnable=1</code>, CS2 High-Performance GPU, Game Mode ON &amp; Game DVR OFF</li>
+            <li>Disables OS Mouse Acceleration (Pointer Precision OFF), sets crisp Keyboard repeat (<code>0/31</code>) &amp; StickyKeys / FilterKeys popups OFF</li>
+            <li>Keeps Windows 11 <strong>MPO</strong> ON, enables <strong>HAGS</strong> (<code>HwSchMode=2</code>) &amp; cleans <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code></li>
+            <li>Merges <code>SwapEffectUpgradeEnable=1</code> + <code>VRROptimizeEnable=1</code> (preserving <code>AutoHDR</code>), CS2 High-Perf GPU, Game Mode ON, DVR OFF &amp; read-only <code>cs2_video.txt</code> AO/HDR audit</li>
           </ul>
         </div>
 
@@ -530,12 +530,12 @@
         </div>
 
         <div class="b-card span-6">
-          <div class="b-tag"><i></i>05 &middot; RAM, Kernel, MMCSS &amp; NVIDIA DRS</div>
+          <div class="b-tag"><i></i>05 &middot; RAM, Kernel, PCIe MSI &amp; NVIDIA DRS</div>
           <h3>Consistent Frametimes Under Heavy Action</h3>
           <ul>
             <li><code>DisablePagingExecutive=1</code> (&ge;16 GB), disables Memory Compression (&ge;24 GB) &amp; legacy disk Prefetch on SSD/NVMe</li>
-            <li><code>GlobalTimerResolutionRequests=1</code>, <code>PowerThrottlingOff=1</code>, MMCSS Games High Priority &amp; HD Audio PCI MSI Mode</li>
-            <li>Tunes <code>cs2.exe</code> NVIDIA DRS (Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off) &amp; adds CS2/FACEIT Defender exclusions</li>
+            <li><code>GlobalTimerResolutionRequests=1</code>, <code>PowerThrottlingOff=1</code>, MMCSS Games High Priority &amp; <strong>hardware-safe PCIe MSI Mode (GPU, USB xHCI, NIC &amp; HD Audio)</strong></li>
+            <li>Tunes <code>cs2.exe</code> NVIDIA DRS (Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off &amp; High-Perf Texture — Reflex-safe, with full <code>nvdrsdb*.bin</code> revert) &amp; CS2/FACEIT Defender exclusions</li>
           </ul>
         </div>
 
