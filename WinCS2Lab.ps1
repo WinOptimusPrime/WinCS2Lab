@@ -1,12 +1,17 @@
 <#
 .SYNOPSIS
-    WinCS2Lab v1.4.0 - All-in-One Windows 11 CS2 FPS, Latency & Smart NVIDIA Auto-OC Suite
+    WinCS2Lab v1.5.0 - Windows 11 CS2 Enthusiast Fine-Tuning, Low-Jitter Network & Smart NVIDIA Auto-OC Suite
     Run directly from PowerShell (Administrator recommended):
         irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 
 .DESCRIPTION
-    Single-file, zero-dependency, anti-cheat-safe Windows 11 optimization suite built for
-    Counter-Strike 2 & FACEIT. Launches a dark-mode WPF desktop dashboard by default.
+    Single-file, zero-dependency, anti-cheat-safe Windows 11 fine-tuning suite built for
+    Counter-Strike 2 & FACEIT enthusiasts. Launches a dark-mode WPF desktop dashboard by default.
+
+    NOTE ON EXPECTATIONS: A healthy modern Windows 11 PC already runs CS2 at ~95-98% of its hardware
+    potential. This tool focuses on incremental consistency gains (cleaner 1% lows, fewer mid-match
+    background stutters, lower NIC/BBRv2 latency variance, and optional stock-voltage NVIDIA Auto-OC).
+    Lower-impact / PC-dependent tweaks are explicitly commented in code and toggleable in Customize.
 
     Includes:
       - Auto-hardware & CS2 discovery (CPU/X3D/Hybrid, GPU, RAM EXPO/XMP speed, NVMe, Steam/cs2.exe, NIC)
@@ -49,7 +54,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$script:Version    = '1.4.0'
+$script:Version    = '1.5.0'
 $script:DataDir    = Join-Path $env:USERPROFILE 'WinCS2Lab'
 $script:BackupPath = Join-Path $script:DataDir 'baseline_backup.json'
 $script:DrsBakDir  = Join-Path $script:DataDir 'nvidia_drs_backup'
@@ -1142,16 +1147,20 @@ function Invoke-FullCs2OptimizeAction {
     $bJson = Get-Content -Path $bakPath -Raw | ConvertFrom-Json
     if ($opt.RamKernelMsi) {
         Write-AppLog "--- [3/6] RAM, Kernel Timer, MMCSS, HD Audio MSI & Defender Exclusions ---" $LogQueue
+        # Low/minimal impact, PC-dependent: keeps kernel drivers resident in RAM (>=16GB); modern Win11 already does this mostly automatically
         if ($snap.RamGb -ge 15.5) {
             Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' -Name 'DisablePagingExecutive' -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
         }
+        # Low/minimal impact, PC-dependent: disables RAM compression when >=24GB RAM is installed to avoid minor background compression CPU cycles
         if ($snap.RamGb -ge 23.5) {
             try { Disable-MMAgent -MemoryCompression -PageCombining -ApplicationPreLaunch -ErrorAction SilentlyContinue } catch {}
         }
+        # Low/minimal impact, PC-dependent: disables legacy disk Prefetch on SSD/NVMe (does not raise in-game FPS; minor trade-off on cold app launches)
         if ($snap.HasSsd) {
             $pfPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters'
             if (Test-Path $pfPath) { Set-ItemProperty -Path $pfPath -Name 'EnablePrefetcher' -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue }
         }
+        # Low/minimal impact, PC-dependent: global timer resolution consistency & EcoQoS throttling safeguard
         Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel' -Name 'GlobalTimerResolutionRequests' -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
         $ptPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling'
         if (-not (Test-Path $ptPath)) { New-Item -Path $ptPath -Force | Out-Null }
@@ -1160,6 +1169,7 @@ function Invoke-FullCs2OptimizeAction {
         if (-not (Test-Path $doPath)) { New-Item -Path $doPath -Force | Out-Null }
         Set-ItemProperty -Path $doPath -Name 'DODownloadMode' -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue
 
+        # Low/minimal impact, PC-dependent: MMCSS multimedia network throttling safeguard & legacy Games task priority
         $mmcssPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
         Set-ItemProperty -Path $mmcssPath -Name 'NetworkThrottlingIndex' -Value 0xffffffff -Type DWord -Force -ErrorAction SilentlyContinue
         Set-ItemProperty -Path $mmcssPath -Name 'SystemResponsiveness'   -Value 10 -Type DWord -Force -ErrorAction SilentlyContinue
@@ -1264,6 +1274,7 @@ function Invoke-FullCs2OptimizeAction {
             netsh int isatap set state disabled 2>$null | Out-Null
             netsh int 6to4 set state disabled 2>$null | Out-Null
 
+            # Low/minimal impact, PC-dependent: raises AFD fast-I/O datagram threshold to 1500B (most CS2 UDP packets are already <1024B)
             $afdPath = 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters'
             if (-not (Test-Path $afdPath)) { New-Item -Path $afdPath -Force | Out-Null }
             Set-ItemProperty -Path $afdPath -Name 'FastSendDatagramThreshold' -Value 1500 -Type DWord -Force -ErrorAction SilentlyContinue
@@ -1321,6 +1332,7 @@ function Invoke-FullCs2OptimizeAction {
                             }
                         }
                     }
+                    # Low/minimal impact, PC-dependent: disables Nagle/delayed ACK on TCP (CS2 uses UDP; only affects TCP apps)
                     $tcpIf = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($nic.InterfaceGuid)"
                     if (Test-Path $tcpIf) {
                         Set-ItemProperty -Path $tcpIf -Name 'TcpAckFrequency' -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
@@ -1888,7 +1900,7 @@ function Invoke-CleanCachesAction([object]$LogQueue = $null) {
 $script:WpfXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinCS2Lab v1.4 - Windows 11 CS2 Optimizer &amp; Smart NVIDIA Auto-OC"
+        Title="WinCS2Lab v1.5 - Windows 11 CS2 Enthusiast Fine-Tuning &amp; Smart NVIDIA Auto-OC"
         Width="1220" Height="820" MinWidth="1040" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         Background="#09090B" Foreground="#F4F4F5" FontFamily="Segoe UI">
@@ -1963,7 +1975,7 @@ $script:WpfXaml = @"
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="WinCS2Lab" FontSize="22" FontWeight="Bold" Foreground="#F4F4F5"/>
-                        <TextBlock Text=" v1.4" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
+                        <TextBlock Text=" v1.5" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
                         <Border x:Name="AdminBadge" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock x:Name="AdminBadgeText" Text="CHECKING..." FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
                         </Border>
@@ -2243,7 +2255,7 @@ $script:CustomizeXaml = @"
                     <TextBlock Text="Removes Bing/Copilot/GameAssist/Clipchamp/Solitaire/Recall (keeps Store, Xbox, OneDrive, Outlook &amp; Photos safe)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptRamKernelMsi" Content="RAM, Kernel Timer, MMCSS, HD Audio MSI &amp; Defender Exclusions" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="DisablePagingExecutive, Memory Compression off (&gt;=24GB), Prefetch=0 on SSD, GlobalTimer, MMCSS Games, Audio MSI &amp; CS2/FACEIT exclusions (RTP stays ON)." Style="{StaticResource OptSub}"/>
+                    <TextBlock Text="HD Audio MSI &amp; CS2/FACEIT Defender exclusions (RTP stays ON), plus low/PC-dependent edge-case keys (DisablePagingExecutive, MemoryCompression, Prefetch, GlobalTimer, MMCSS)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptServicesAndTasks" Content="Safe Background Services &amp; CPU-Spike Scheduled Tasks" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Tunes 21 verified safe non-essential services (protects Wi-Fi on laptops) &amp; disables 43 periodic CPU-spike tasks." Style="{StaticResource OptSub}"/>
@@ -2252,13 +2264,13 @@ $script:CustomizeXaml = @"
                     <TextBlock Text="Max Performance, Uncapped FPS, Unlimited Shader Cache &amp; VSync Off for cs2.exe (auto-skipped on AMD/Intel)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptNetworkBbr2" Content="Low-Jitter Ethernet + Safe Win11 BBRv2 + Kernel Pacing" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Low-jitter NIC properties, TX=512, ms_pacer off, UDP URO/USO off, AFD=1500, Safe BBRv2 + pacing=always + 6 loopback tests &amp; auto-rollback." Style="{StaticResource OptSub}"/>
+                    <TextBlock Text="Low-jitter NIC properties, TX=512, ms_pacer &amp; UDP URO/USO off, Safe BBRv2 (tames background TCP) + 6 loopback tests, plus minimal/PC-dependent AFD &amp; TcpNoDelay keys." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptCloudflareDns" Content="Cloudflare IPv4 &amp; IPv6 DNS (1.1.1.1 / 1.0.0.1)" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Fast low-latency DNS on Ethernet (uncheck if you use Pi-hole, NextDNS, or custom DNS)." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptCore0Shortcut" Content="Create Desktop Shortcut: Launch Steam (No Core 0)" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Saves Launch_Steam_CS2_NoCore0.bat on Desktop excluding CPU 0 &amp; 1 for maximum CS2 1% lows with FACEIT AC." Style="{StaticResource OptSub}" Margin="22,0,0,2"/>
+                    <CheckBox x:Name="OptCore0Shortcut" Content="Create Desktop Shortcut: Launch Steam (No Core 0 - Optional)" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Saves Launch_Steam_CS2_NoCore0.bat on Desktop excluding CPU 0 &amp; 1 (PC-dependent - benchmark 1% lows on your specific CPU)." Style="{StaticResource OptSub}" Margin="22,0,0,2"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>
