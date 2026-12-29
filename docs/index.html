@@ -208,7 +208,7 @@
         <div class="irm-steps">
           <span><strong>1.</strong> Press <strong>Win + X</strong> → <strong>Terminal (Admin)</strong></span>
           <span><strong>2.</strong> Paste the command and press <strong>Enter</strong></span>
-          <span><strong>3.</strong> Click <strong>1-Click Optimize</strong> (and optionally <strong>1-Click Auto-OC GPU</strong>)</span>
+          <span><strong>3.</strong> Click <strong>1-Click Optimize</strong> (and <strong>1-Click Auto-OC GPU</strong> for NVIDIA) — zero checkboxes, zero guesswork</span>
         </div>
       </div>
 
@@ -241,7 +241,7 @@
           <ul>
             <li>Disables Windows Mouse Acceleration (Pointer Precision OFF) &amp; StickyKeys / FilterKeys mid-clutch popups</li>
             <li>Keeps Windows 11 <strong>MPO</strong> ON, enables Flip-Model (<code>SwapEffectUpgradeEnable=1</code>), Game Mode ON, Game DVR &amp; DWM Transparency OFF</li>
-            <li>Disables Widgets, Bing Search web spikes, Copilot, silent BitLocker auto-encryption &amp; optional safe bloatware/Recall cleanup</li>
+            <li>Disables Widgets, Bing Search web spikes, Copilot, silent BitLocker auto-encryption &amp; removes safe bloatware/Recall</li>
           </ul>
         </div>
 
@@ -270,7 +270,7 @@
           <h3>Low-Jitter Ethernet + Loopback Guard</h3>
           <ul>
             <li>Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, LSOv2, RSC, <code>ms_pacer</code> &amp; OS UDP URO/USO; sets optimal <code>TX=512</code> &amp; NIC power-down off</li>
-            <li>Sets <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code>, optional Cloudflare DNS (<code>1.1.1.1</code>)</li>
+            <li>Sets <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS (<code>1.1.1.1</code>)</li>
             <li><strong>Safe Win11 BBRv2 + Kernel Pacing:</strong> Disables IPv4/IPv6 <code>loopbacklargemtu</code> first, enables <code>pacingprofile=always</code>, runs 6 live stress tests, and auto-rolls back to CUBIC if needed</li>
           </ul>
         </div>
