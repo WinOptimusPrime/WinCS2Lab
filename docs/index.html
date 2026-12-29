@@ -350,14 +350,14 @@
       <div class="logo">
         <div class="logo-mark">CS</div>
         WinCS2Lab
-        <span class="ver-pill">v1.8.0</span>
+        <span class="ver-pill">v1.9.0</span>
       </div>
       <div class="nav-links">
         <a href="#optimizations" class="hide-sm">Optimizations</a>
         <a href="#nvidia-oc" class="hide-sm">NVIDIA Auto-OC</a>
         <a href="#bios-guide" class="hide-sm">BIOS Guide</a>
         <a href="#faq" class="hide-sm">FAQ &amp; Safety</a>
-        <a href="https://github.com/WinOptimusPrime/WinJitterLab" target="_blank" rel="noopener" class="hide-sm">WinJitterLab</a>
+        <a href="https://winoptimusprime.github.io/WinJitterLab/" target="_blank" rel="noopener" class="hide-sm">WinJitterLab</a>
         <a href="https://github.com/WinOptimusPrime/WinCS2Lab" target="_blank" rel="noopener" class="gh-btn">
           GitHub
           <span class="star-count" id="ghStars">★ MIT</span>
@@ -409,13 +409,13 @@
         <div class="app-frame">
           <div class="app-titlebar">
             <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
-            <span>WinCS2Lab v1.8 — Windows 11 CS2 Fine-Tuning, FPS-Drain App Scanner &amp; Smart NVIDIA Auto-OC</span>
+            <span>WinCS2Lab v1.9 — Windows 11 CS2 Fine-Tuning, Steam Tuning, Penalty Software &amp; Smart NVIDIA Auto-OC</span>
             <span style="color:#34D399;">ADMIN MODE</span>
           </div>
           <div class="app-body">
             <div class="mock-head">
               <div style="text-align:left;">
-                <div style="font-weight:800;font-size:1rem;">WinCS2Lab <span style="color:#818CF8;font-size:0.78rem;">v1.8</span></div>
+                <div style="font-weight:800;font-size:1rem;">WinCS2Lab <span style="color:#818CF8;font-size:0.78rem;">v1.9</span></div>
                 <div style="font-size:0.74rem;color:#71717A;font-family:var(--mono);margin-top:2px;">Windows 11 Pro &middot; Auto-detected Steam &amp; cs2.exe &middot; FACEIT / VAC / Vanguard Safe</div>
               </div>
               <div class="mock-score"><small>CS2 READINESS</small><b>100%</b></div>
@@ -470,7 +470,7 @@
             <div class="mock-cta">
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <span class="mock-pill-btn">1-Click Optimize Windows 11 for CS2</span>
-                <span class="mock-pill-btn" style="background:#18181B;border:1px solid #3F3F46;color:#F4F4F5;">Customize (11/11)</span>
+                <span class="mock-pill-btn" style="background:#18181B;border:1px solid #3F3F46;color:#F4F4F5;">Customize (11/12)</span>
               </div>
               <span class="mock-pill-btn amber">Factory Revert All</span>
             </div>
@@ -511,6 +511,7 @@
           <div class="b-tag"><i></i>03 &middot; Clean Windows 11 Shell &amp; Debloat</div>
           <h3>Reduced Windows 11 Footprint — Zero Broken Apps</h3>
           <ul>
+            <li><strong>Steam WebView Low-Overhead Tuning:</strong> Disables Steam WebView GPU acceleration (<code>GPUAccelWebViewsV3=0</code>), H.264 hardware decoding &amp; smooth scrolling so <code>steamwebhelper.exe</code> stops stealing GPU/DWM cycles (keeps Shift+Tab intact)</li>
             <li><strong>Win11Debloat-Class Footprint Trim:</strong> Disables UWP Background Apps, Startup Delay, Explorer Background Preloading, Fast Startup (Hiberboot), Storage Sense, Suggestions/Lockscreen Tips, Telemetry, Windows/Notepad/Paint AI &amp; Recall, and <strong>Edge Startup Boost &amp; Background Mode</strong></li>
             <li>Removes <strong>21 safe consumer junk apps</strong> &amp; Recall while keeping Store, Xbox, OneDrive, Outlook, Printers, Local Search, Clipboard &amp; Edge passwords intact</li>
             <li>Trims <strong>30 safe background services</strong> (<code>DiagTrack</code>, <code>WerSvc</code>, <code>WSAIFabricSvc</code>, <code>SysMain</code> — protects Wi-Fi) &amp; <strong>54 periodic telemetry/CPU-spike tasks</strong></li>
@@ -524,6 +525,7 @@
             <li><strong>100% Network Parity with WinJitterLab:</strong> Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, Power Saving, LSOv2, RSC, ARP/NS Offload, Wake-on-LAN, OS NIC Power Management &amp; <code>ms_pacer</code> (keeps HW Checksums ON)</li>
             <li>Sets optimal <code>TX=512 / RX=512</code>, NIC <strong>MSI-X Mode &amp; High IRQ Priority</strong>, <code>PowerDownPll=0</code>, <code>PnPCapabilities=24</code>, OS <code>UDP URO/USO=disabled</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS</li>
             <li><strong>Safe BBRv2 + Kernel Pacing (<code>always</code>):</strong> Disables IPv4 &amp; IPv6 <code>loopbacklargemtu</code> first, runs <strong>6 live loopback stress tests</strong>, and auto-rolls back to CUBIC if anything fails</li>
+            <li><strong>Opt-In 1.0 Gbps Link Negotiation (Unchecked by Default):</strong> Available inside <strong>Customize</strong> specifically for 2.5GbE+ NICs on ~1 Gbps over-provisioned ISP plans where &gt;1G bursts hit the ISP BNG policer (reduces loaded download bufferbloat; zero effect on unloaded ping — leave OFF on true &gt;1G plans or SQM routers)</li>
           </ul>
         </div>
 
@@ -538,10 +540,10 @@
         </div>
 
         <div class="b-card span-6">
-          <div class="b-tag green"><i></i>06 &middot; Live FPS-Drain Software Scanner &amp; Match-Day Toolkit</div>
-          <h3>Flags 26+ FPS Killers With Estimated % Impact (Never Auto-Uninstalls)</h3>
+          <div class="b-tag green"><i></i>06 &middot; Penalty Software Audit &amp; Match-Day Toolkit</div>
+          <h3>Only Appears When Installed — Flags Penalty Apps With % Impact</h3>
           <ul>
-            <li><strong>Live FPS-Drain Scanner Tab:</strong> Detects running &amp; installed overlays (<code>Overwolf</code>, <code>Medal</code>, <code>Moments</code>, <code>Discord Overlay</code>), RGB suites (<code>Armoury Crate</code>, <code>iCUE</code>, <code>NZXT CAM</code>, <code>MSI Center</code>, <code>GCC</code>), sensor pollers (<code>HWiNFO</code>, <code>RTSS</code>), <code>Wallpaper Engine</code>, and heavy 3rd-party AV — assigning an estimated <code>% FPS/P1</code> drain + 1-click link to Windows Uninstall Apps</li>
+            <li><strong>Penalty Software Section:</strong> Automatically stays hidden on clean PCs; appears only when known FPS-draining apps are actually installed (<code>Overwolf</code>, <code>Medal</code>, <code>Armoury Crate</code>, <code>iCUE</code>, <code>Discord</code>, <code>Wallpaper Engine</code>, <code>Norton/McAfee</code>, etc.) with estimated <code>% FPS/P1</code> impact + 1-click shortcut to Windows Uninstall Apps (never auto-uninstalls)</li>
             <li><strong>CS2 Match Mode:</strong> Closes heavy browsers &amp; sensor polling tools and trims idle RAM while keeping Steam, FACEIT AC, TS3 &amp; Discord alive</li>
             <li><strong>1-Click Cache Cleaner</strong> &amp; live <strong>DDR4/DDR5 EXPO/XMP Speed Audit</strong></li>
           </ul>
