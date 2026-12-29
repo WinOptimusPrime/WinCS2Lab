@@ -723,7 +723,7 @@ function Get-SystemAuditSnapshot {
     $pciMsiOk = ($pciMsiTotal -eq 0 -or $pciMsiOn -eq $pciMsiTotal)
     $cs2Vid = Get-Cs2VideoAdvisory -SteamDir $cs2.SteamDir -Cores $cores -Threads $threads -IsNvidia $gpu.IsNvidia
 
-    # Check if Steam is configured to open with Core 0 disabled (CPUs 0 & 1 excluded) on 8C/16T+ CPUs
+    # Check if Steam & CS2 shortcuts are configured to open with Core 0 disabled (CPUs 0 & 1 excluded) on 8C/16T+ CPUs
     $steamNoCore0Ok = $true
     $steamNoCore0Detail = 'Not required (<8C/16T CPU)'
     if ($cores -ge 8 -and $threads -ge 16 -and $cs2.SteamExe) {
@@ -738,11 +738,20 @@ function Get-SystemAuditSnapshot {
         }
         $runVal = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Steam' -ErrorAction SilentlyContinue).Steam
         $runOk = (-not $runVal -or ($runVal -match '/affinity\s+[0-9A-Fa-f]+'))
-        $protoHkcu = (Get-ItemProperty 'HKCU:\Software\Classes\steam\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
-        $protoHklm = (Get-ItemProperty 'HKLM:\SOFTWARE\Classes\steam\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
-        $protoOk = (($protoHkcu -match 'Launch_Steam_NoCore0\.ps1') -or ($protoHklm -match 'Launch_Steam_NoCore0\.ps1'))
-        $steamNoCore0Ok = (($totalLnks -eq 0 -or $patchedLnks -eq $totalLnks) -and $runOk -and $protoOk)
-        $steamNoCore0Detail = if ($steamNoCore0Ok) { "Active ($patchedLnks/$totalLnks Steam shortcuts + CS2 steam:// shortcut patched; CPUs 0 & 1 disabled)" } else { "$patchedLnks/$totalLnks Steam shortcuts, CS2 steam://:$protoOk (Click 1-Click Optimize for default No-Core-0)" }
+        $helperExists = Test-Path (Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'Launch_Steam_NoCore0.ps1')
+        $cs2Shortcuts = Get-Cs2ShortcutPaths
+        $cs2Total = $cs2Shortcuts.Urls.Count + $cs2Shortcuts.Lnks.Count
+        $cs2Patched = 0
+        foreach ($cl in $cs2Shortcuts.Lnks) {
+            try {
+                $sc2 = $wshChk.CreateShortcut($cl)
+                if ($sc2.Arguments -match 'Launch_Steam_NoCore0\.ps1') { $cs2Patched++ }
+            } catch {}
+        }
+        $cs2Ok = ($helperExists -and $cs2Shortcuts.Urls.Count -eq 0 -and ($cs2Total -eq 0 -or $cs2Patched -eq $cs2Total))
+        $steamNoCore0Ok = (($totalLnks -eq 0 -or $patchedLnks -eq $totalLnks) -and $runOk -and $cs2Ok)
+        $cs2Tag = if ($cs2Total -gt 0) { " + $cs2Patched/$cs2Total CS2 icons" } else { '' }
+        $steamNoCore0Detail = if ($steamNoCore0Ok) { "Active ($patchedLnks/$totalLnks Steam$cs2Tag patched; CPUs 0 & 1 disabled)" } else { "$patchedLnks/$totalLnks Steam$cs2Tag patched (Click 1-Click Optimize for default No-Core-0)" }
     }
 
     # Read-only monitor refresh rate check (flags if Windows Display Settings got reset to 60 Hz on a high-Hz monitor)
@@ -956,6 +965,30 @@ function Get-SteamShortcutPaths {
         (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Steam.lnk')
     )
     return @($candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique)
+}
+
+function Get-Cs2ShortcutPaths {
+    $dirs = @(
+        ([Environment]::GetFolderPath('Desktop')),
+        ([Environment]::GetFolderPath('CommonDesktopDirectory')),
+        (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Steam'),
+        (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Steam')
+    ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+    $urls = New-Object System.Collections.Generic.List[string]
+    $lnks = New-Object System.Collections.Generic.List[string]
+    foreach ($d in $dirs) {
+        foreach ($f in @(Get-ChildItem -Path $d -File -ErrorAction SilentlyContinue)) {
+            if ($f.Extension -ieq '.url') {
+                $rawU = Get-Content -Path $f.FullName -Raw -ErrorAction SilentlyContinue
+                if ($rawU -match 'steam://rungameid/730' -or $f.BaseName -imatch '^Counter-Strike\s*2$') {
+                    $urls.Add($f.FullName)
+                }
+            } elseif ($f.Extension -ieq '.lnk' -and $f.BaseName -imatch '^Counter-Strike\s*2$') {
+                $lnks.Add($f.FullName)
+            }
+        }
+    }
+    return [PSCustomObject]@{ Urls = @($urls | Select-Object -Unique); Lnks = @($lnks | Select-Object -Unique) }
 }
 
 function Get-Cs2VideoAdvisory([string]$SteamDir, [int]$Cores = 0, [int]$Threads = 0, [bool]$IsNvidia = $false) {
@@ -1193,10 +1226,6 @@ function Invoke-ConfigureSteamNoCore0Default([string]$SteamExe, [int]$Cores, [in
     $maskHex = ('{0:X}' -f ($allMask -band ([uint64]::MaxValue - 3)))
     $steamDir = Split-Path $SteamExe -Parent
 
-    $deskBat = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Launch_Steam_CS2_NoCore0.bat'
-    $batBody = "@echo off`r`ntaskkill /F /IM steam.exe /T >nul 2>&1`r`ntimeout /t 2 /nobreak >nul`r`nstart `"`" /affinity $maskHex `"$SteamExe`"`r`n"
-    try { Set-Content -Path $deskBat -Value $batBody -Encoding ASCII -Force -ErrorAction SilentlyContinue } catch {}
-
     # 1. Patch all existing Steam.lnk shortcuts (Desktop, Public Desktop, Start Menu, Taskbar) with WindowStyle=7 (Minimized, zero flash) & native Steam icon
     $wsh = New-Object -ComObject WScript.Shell
     $patchedCount = 0
@@ -1224,7 +1253,7 @@ function Invoke-ConfigureSteamNoCore0Default([string]$SteamExe, [int]$Cores, [in
         $runPatched = $true
     }
 
-    # 3. Create native zero-flash Steam/CS2 No-Core-0 helper and hook steam:// URL protocol (covers Counter-Strike 2.url Desktop/Start shortcuts!)
+    # 3. Create native zero-flash Steam/CS2 No-Core-0 helper & convert Counter-Strike 2.url -> Counter-Strike 2.lnk (immune to Steam resetting steam:// registry!)
     $dataDir   = Join-Path $env:USERPROFILE 'WinCS2Lab'
     if (-not (Test-Path $dataDir)) { New-Item -Path $dataDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null }
     $helperPs1 = Join-Path $dataDir 'Launch_Steam_NoCore0.ps1'
@@ -1255,16 +1284,63 @@ if ($running.Count -gt 0) {
     $helperBody = $helperBody.Replace('__STEAM_EXE__', $escSteam).Replace('__MASK_HEX__', $maskHex)
     Set-Content -Path $helperPs1 -Value $helperBody -Encoding ASCII -Force -ErrorAction SilentlyContinue
 
-    $protoCmd = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$helperPs1`" `"%1`""
-    $protoPatched = $false
-    foreach ($pk in @('HKLM:\SOFTWARE\Classes\steam\shell\open\command', 'HKCU:\Software\Classes\steam\shell\open\command')) {
-        if (Test-Path $pk) {
-            Set-ItemProperty -Path $pk -Name '(default)' -Value $protoCmd -Force -ErrorAction SilentlyContinue
-            $protoPatched = $true
-        }
+    $cs2Info = Get-SteamAndCs2Paths
+    $psExe   = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $urlBakDir = Join-Path $dataDir 'cs2_url_backup'
+    $manifestPath = Join-Path $urlBakDir 'manifest.json'
+    $manifest = @()
+    if (Test-Path $manifestPath) {
+        try { $manifest = @(Get-Content -Path $manifestPath -Raw | ConvertFrom-Json) } catch { $manifest = @() }
+    }
+    $cs2Sc = Get-Cs2ShortcutPaths
+    $cs2Patched = 0
+    foreach ($uf in $cs2Sc.Urls) {
+        try {
+            if (-not (Test-Path $urlBakDir)) { New-Item -Path $urlBakDir -ItemType Directory -Force | Out-Null }
+            $rawU = Get-Content -Path $uf -Raw -ErrorAction SilentlyContinue
+            $icoPath = if ($rawU -match '(?m)^IconFile=(.+)$') { $Matches[1].Trim() } elseif ($cs2Info.Cs2Exe) { $cs2Info.Cs2Exe } else { $SteamExe }
+            $bakFileName = ([Guid]::NewGuid().ToString('N') + '.url')
+            $bakDst = Join-Path $urlBakDir $bakFileName
+            $existingEntry = $manifest | Where-Object { $_.OrigUrl -ieq $uf } | Select-Object -First 1
+            if (-not $existingEntry) {
+                Copy-Item -Path $uf -Destination $bakDst -Force -ErrorAction SilentlyContinue
+            } else {
+                $bakDst = $existingEntry.BackupPath
+            }
+            $lnkPath = [System.IO.Path]::ChangeExtension($uf, '.lnk')
+            $sc2 = $wsh.CreateShortcut($lnkPath)
+            $sc2.TargetPath       = $psExe
+            $sc2.Arguments        = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$helperPs1`" `"steam://rungameid/730`""
+            $sc2.WorkingDirectory = $steamDir
+            $sc2.IconLocation     = "$icoPath,0"
+            $sc2.WindowStyle      = 7
+            $sc2.Save()
+            Remove-Item -LiteralPath $uf -Force -ErrorAction SilentlyContinue
+            if (-not $existingEntry) {
+                $manifest += [PSCustomObject]@{ OrigUrl = $uf; NewLnk = $lnkPath; BackupPath = $bakDst }
+            }
+            $cs2Patched++
+        } catch {}
+    }
+    foreach ($lf in $cs2Sc.Lnks) {
+        try {
+            $sc2 = $wsh.CreateShortcut($lf)
+            if ($sc2.Arguments -notmatch 'Launch_Steam_NoCore0\.ps1') {
+                $sc2.TargetPath       = $psExe
+                $sc2.Arguments        = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$helperPs1`" `"steam://rungameid/730`""
+                $sc2.WorkingDirectory = $steamDir
+                if (-not $sc2.IconLocation -and $cs2Info.Cs2Exe) { $sc2.IconLocation = "$($cs2Info.Cs2Exe),0" }
+                $sc2.WindowStyle      = 7
+                $sc2.Save()
+            }
+            $cs2Patched++
+        } catch {}
+    }
+    if ($manifest.Count -gt 0 -and (Test-Path $urlBakDir)) {
+        $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path $manifestPath -Encoding UTF8 -Force
     }
 
-    Write-AppLog "[OK] Steam auto-start, Steam icons & CS2 steam:// shortcut configured to launch with Core 0 (CPUs 0 & 1) disabled (${Cores}C/${Threads}T, affinity 0x$maskHex; $patchedCount .lnk, Run=$runPatched, Protocol=$protoPatched)." $LogQueue
+    Write-AppLog "[OK] Steam auto-start, $patchedCount Steam icon(s) & $cs2Patched CS2 shortcut(s) configured to launch with Core 0 (CPUs 0 & 1) disabled (${Cores}C/${Threads}T, affinity 0x$maskHex; immune to Steam updates)." $LogQueue
 
     # 4. If Steam was running before optimization (and CS2 is NOT running), relaunch Steam immediately with Core 0 disabled
     $cs2Active = [bool](Get-Process -Name 'cs2' -ErrorAction SilentlyContinue)
@@ -2708,6 +2784,20 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
     }
     $helperPs1Rev = Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'Launch_Steam_NoCore0.ps1'
     if (Test-Path $helperPs1Rev) { Remove-Item -Path $helperPs1Rev -Force -ErrorAction SilentlyContinue }
+    # Restore original Counter-Strike 2.url shortcuts if converted to No-Core-0 .lnk
+    $urlManifestRev = Join-Path (Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'cs2_url_backup') 'manifest.json'
+    if (Test-Path $urlManifestRev) {
+        try {
+            $mItems = @(Get-Content -Path $urlManifestRev -Raw | ConvertFrom-Json)
+            foreach ($mi in $mItems) {
+                if ($mi.NewLnk -and (Test-Path $mi.NewLnk)) { Remove-Item -LiteralPath $mi.NewLnk -Force -ErrorAction SilentlyContinue }
+                if ($mi.BackupPath -and (Test-Path $mi.BackupPath) -and $mi.OrigUrl) {
+                    Copy-Item -LiteralPath $mi.BackupPath -Destination $mi.OrigUrl -Force -ErrorAction SilentlyContinue
+                }
+            }
+            Write-AppLog "[OK] Restored original Counter-Strike 2.url shortcuts." $LogQueue
+        } catch {}
+    }
     if ($bak.SteamShortcuts) {
         $wshRev = New-Object -ComObject WScript.Shell
         foreach ($sk in $bak.SteamShortcuts) {
@@ -3927,7 +4017,7 @@ function Start-WinCS2LabGui {
     $funcNames = @(
         'Get-WinCS2ServiceTargets','Get-WinCS2PolicyTargets','Get-WinCS2TaskTargets','Test-Is8Core16ThreadOrHigher','Get-DefaultOptimizeOptions','Test-IsAdmin','Write-AppLog',
         'Get-SteamAndCs2Paths','Get-ActiveEthernetAdapter','Test-WifiIsActive','Get-AfterburnerExePath',
-        'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-FpsDrainSoftwareAudit','Get-SteamShortcutPaths','Get-Cs2VideoAdvisory','Get-SystemAuditSnapshot',
+        'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-FpsDrainSoftwareAudit','Get-SteamShortcutPaths','Get-Cs2ShortcutPaths','Get-Cs2VideoAdvisory','Get-SystemAuditSnapshot',
         'Test-LoopbackTcp','Wait-NicUp','Get-PowerCfgAcIndex','Resolve-NicEnumValue','Invoke-OptimizeCs2VideoConfig','Invoke-ConfigureSteamNoCore0Default','Invoke-ApplyNvidiaDrsCs2Profile','Set-Win11PowerOverlay','Get-Win11PowerOverlay','Save-BaselineOnce',
         'Clear-AfterburnerAutoStart','Invoke-ApplyNvmlGpuOc',
         'Invoke-FullCs2OptimizeAction','Invoke-FactoryRevertAction',
