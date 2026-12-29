@@ -1216,6 +1216,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
     }
     $inet  = Get-NetTCPSetting -SettingName 'Internet' -ErrorAction SilentlyContinue
     $inetC = Get-NetTCPSetting -SettingName 'InternetCustom' -ErrorAction SilentlyContinue
+    $offGl = Get-NetOffloadGlobalSetting -ErrorAction SilentlyContinue
     $tcpGl = (netsh int tcp show global 2>$null) -join "`n"
     $udpGl = (netsh int udp show global 2>$null) -join "`n"
     $pacingMatch = [regex]::Match($tcpGl, 'Pacing\s+Profile\s*:\s*(\S+)')
@@ -1331,6 +1332,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
             TcpRsc                   = if ($rscMatch.Success)    { $rscMatch.Groups[1].Value } else { 'enabled' }
             UdpUro                   = if ($uroMatch.Success)    { $uroMatch.Groups[1].Value } else { 'enabled' }
             UdpUso                   = if ($usoMatch.Success)    { $usoMatch.Groups[1].Value } else { 'enabled' }
+            PacketCoalescingFilter   = if ($offGl) { [string]$offGl.PacketCoalescingFilter } else { 'Enabled' }
         }
     }
 
@@ -1727,12 +1729,21 @@ function Invoke-FullCs2OptimizeAction {
         $nicNeedsRestart = $false
         if ($opt.NetworkBbr2) {
             netsh int tcp set global rss=enabled 2>$null | Out-Null
+            netsh int tcp set heuristics disabled 2>$null | Out-Null
             netsh int udp set global uro=disabled 2>$null | Out-Null
             netsh int udp set global uso=disabled 2>$null | Out-Null
             netsh int tcp set global rsc=disabled 2>$null | Out-Null
             netsh int teredo set state disabled 2>$null | Out-Null
             netsh int isatap set state disabled 2>$null | Out-Null
             netsh int 6to4 set state disabled 2>$null | Out-Null
+            Set-NetOffloadGlobalSetting -PacketCoalescingFilter Disabled -ErrorAction SilentlyContinue
+
+            # Ensure Windows Update P2P & MMCSS network throttling safeguard also apply if RamKernelMsi was unchecked
+            $doPathN = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization'
+            if (-not (Test-Path $doPathN)) { New-Item -Path $doPathN -Force -ErrorAction SilentlyContinue | Out-Null }
+            Set-ItemProperty -Path $doPathN -Name 'DODownloadMode' -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue
+            $mmPathN = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
+            if (Test-Path $mmPathN) { Set-ItemProperty -Path $mmPathN -Name 'NetworkThrottlingIndex' -Value ([uint32]0xFFFFFFFF) -Type DWord -Force -ErrorAction SilentlyContinue }
 
             # Low/minimal impact, PC-dependent: raises AFD fast-I/O datagram threshold to 1500B (most CS2 UDP packets are already <1024B)
             $afdPath = 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters'
@@ -1745,11 +1756,12 @@ function Invoke-FullCs2OptimizeAction {
                 $disableKeywords = @(
                     '*InterruptModeration','ITR','*FlowControl','*EEE','EEELinkAdvertisement','AdvancedEEE',
                     'EnableGreenEthernet','GreenEthernet','GigaLite','PowerSavingMode','UltraLowPowerMode','ULPMode',
-                    'ReduceSpeedOnPowerDown','PowerDownPll','*LsoV2IPv4','*LsoV2IPv6','*RscIPv4','*RscIPv6',
+                    'ReduceSpeedOnPowerDown','PowerDownPll','DMACoalescing','AdaptiveIFS','AutoDisableGigabit',
+                    'EnableConnectedPowerGating','EnableDynamicPowerGating','*LsoV2IPv4','*LsoV2IPv6','*RscIPv4','*RscIPv6',
                     '*PMARPOffload','*PMNSOffload','*WakeOnMagicPacket','WakeOnMagicPacket','*WakeOnPattern','WakeOnPattern',
-                    'S5WakeOnLan','EnablePME','WakeOnLink'
+                    'S5WakeOnLan','WakeFromS5','ModernStandbyWoLMagicPacket','EnablePME','WakeOnLink'
                 )
-                $disableNameRegex = 'Interrupt Moderation|Flow Control|Energy.?Efficient|Advanced EEE|Green Ethernet|Gigabit Lite|Power Saving|Ultra Low Power|Reduce Speed On Power|Large Send Offload|Segment Coalescing|ARP Offload|NS Offload|Wake on Magic|Wake on Pattern|Shutdown Wake|Wake on Link'
+                $disableNameRegex = 'Interrupt Moderation|Flow Control|Energy.?Efficient|Advanced EEE|Green Ethernet|Gigabit Lite|Power Saving|Ultra Low Power|Reduce Speed On Power|DMA Coalescing|Adaptive Inter-Frame|Connected Power Gating|Dynamic Power Gating|Auto Disable Gigabit|Large Send Offload|Segment Coalescing|ARP Offload|NS Offload|Wake on Magic|Wake on Pattern|Shutdown Wake|Wake on Link'
                 $checksumKeywords = @('*IPChecksumOffloadIPv4','*TCPChecksumOffloadIPv4','*TCPChecksumOffloadIPv6','*UDPChecksumOffloadIPv4','*UDPChecksumOffloadIPv6')
 
                 $existing = Get-NetAdapterAdvancedProperty -Name $nic.Name -ErrorAction SilentlyContinue
@@ -2124,6 +2136,8 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
         netsh int teredo set state default 2>$null | Out-Null
         netsh int isatap set state default 2>$null | Out-Null
         netsh int 6to4 set state default 2>$null | Out-Null
+        $pcf = if ($net.PacketCoalescingFilter) { [string]$net.PacketCoalescingFilter } else { 'Enabled' }
+        Set-NetOffloadGlobalSetting -PacketCoalescingFilter $pcf -ErrorAction SilentlyContinue
 
         if ($net.NicGuid) {
             & $restoreDwSafe "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($net.NicGuid)" 'TcpAckFrequency' $net.TcpAckFrequency
