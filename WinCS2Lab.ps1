@@ -2558,8 +2558,14 @@ $script:WpfXaml = @"
                         <Border x:Name="AdminBadge" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock x:Name="AdminBadgeText" Text="CHECKING..." FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
                         </Border>
-                        <Border Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" VerticalAlignment="Center">
-                            <TextBlock Text="FACEIT | VAC | VANGUARD SAFE" FontSize="10.5" FontWeight="SemiBold" Foreground="#A1A1AA"/>
+                        <Border Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="LblSafeBadge" Text="FACEIT | VAC | VANGUARD SAFE" FontSize="10.5" FontWeight="SemiBold" Foreground="#A1A1AA"/>
+                        </Border>
+                        <Border Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="2" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnLangEn" Content="EN" Style="{StaticResource ActionBtn}" Padding="7,1" FontSize="10" BorderThickness="0"/>
+                                <Button x:Name="BtnLangEs" Content="ES" Style="{StaticResource ActionBtn}" Padding="7,1" FontSize="10" BorderThickness="0"/>
+                            </StackPanel>
                         </Border>
                     </StackPanel>
                     <WrapPanel Margin="0,7,0,0">
@@ -2574,7 +2580,7 @@ $script:WpfXaml = @"
                 <Border Grid.Column="1" x:Name="ScoreBox" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1.5"
                         CornerRadius="12" Padding="18,6" MinWidth="128" VerticalAlignment="Center">
                     <StackPanel HorizontalAlignment="Center">
-                        <TextBlock Text="CS2 READINESS" FontSize="9.5" FontWeight="Bold" Foreground="#71717A" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="LblScoreTitle" Text="CS2 READINESS" FontSize="9.5" FontWeight="Bold" Foreground="#71717A" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="TxtScore" Text="--%" FontSize="28" FontWeight="ExtraBold" Foreground="#818CF8" HorizontalAlignment="Center" Margin="0,-2,0,-2"/>
                     </StackPanel>
                 </Border>
@@ -2596,7 +2602,7 @@ $script:WpfXaml = @"
             <!-- CPU & Power Card -->
             <Border Grid.Column="0" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="CPU &amp; POWER PLAN" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="LblCpuHdr" Text="CPU &amp; POWER PLAN" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
                     <TextBlock x:Name="TxtCpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#F4F4F5" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="TxtCpuMeta" Text="-- Cores / -- Threads" FontSize="11.5" Foreground="#A1A1AA"/>
                     <TextBlock x:Name="TxtPowerMeta" Text="Plan: --" FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
@@ -2606,7 +2612,7 @@ $script:WpfXaml = @"
             <!-- GPU & Smart OC Card -->
             <Border Grid.Column="2" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="GRAPHICS &amp; LIVE CLOCKS" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="LblGpuHdr" Text="GRAPHICS &amp; LIVE CLOCKS" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
                     <TextBlock x:Name="TxtGpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#34D399" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="TxtGpuClocks" Text="Core: -- | Mem: --" FontSize="11.5" Foreground="#D4D4D8" FontFamily="Consolas"/>
                     <TextBlock x:Name="TxtGpuTempPl" Text="Power: -- | Temp: --" FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
@@ -2616,7 +2622,7 @@ $script:WpfXaml = @"
             <!-- RAM & Storage Card -->
             <Border Grid.Column="4" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="MEMORY &amp; SENSORS" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="LblRamHdr" Text="MEMORY &amp; SENSORS" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
                     <TextBlock x:Name="TxtRamTotal" Text="-- GB RAM" FontSize="13.5" FontWeight="Bold" Foreground="#818CF8" Margin="0,5,0,3" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="TxtRamFree" Text="Free: -- GB" FontSize="11.5" Foreground="#A1A1AA"/>
                     <TextBlock x:Name="TxtStorage" Text="SSD/NVMe: Checking..." FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
@@ -2626,7 +2632,7 @@ $script:WpfXaml = @"
             <!-- Network & Anti-Cheat Card -->
             <Border Grid.Column="6" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="NETWORK &amp; ANTI-CHEAT" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="LblNetHdr" Text="NETWORK &amp; ANTI-CHEAT" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
                     <TextBlock x:Name="TxtNetSummary" Text="Detecting NIC..." FontSize="13.5" FontWeight="Bold" Foreground="#F4F4F5" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="TxtTcpStatus" Text="TCP: -- | Loopback Safe: --" FontSize="11.5" Foreground="#A1A1AA"/>
                     <TextBlock x:Name="TxtSecurity" Text="VBS/HVCI: -- | Defender: --" FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
@@ -2679,7 +2685,7 @@ $script:WpfXaml = @"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
                     </Grid>
 
-                    <TextBlock Grid.Row="2" Text="LIVE EXECUTION LOG" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,10,0,6"/>
+                    <TextBlock x:Name="LblLogHdr" Grid.Row="2" Text="LIVE EXECUTION LOG" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,10,0,6"/>
 
                     <TextBox x:Name="TxtLog" Grid.Row="3" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1"
                              Foreground="#A1A1AA" FontFamily="Consolas" FontSize="11.2" Padding="8"
@@ -2705,8 +2711,8 @@ $script:WpfXaml = @"
                         </Grid.RowDefinitions>
 
                         <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                            <TextBlock Text="SMART NVIDIA 1-CLICK AUTO-OC" FontSize="10.5" FontWeight="Bold" Foreground="#34D399"/>
-                            <TextBlock Text="NVIDIA ONLY" FontSize="10" FontWeight="Bold" Foreground="#71717A" HorizontalAlignment="Right"/>
+                            <TextBlock x:Name="LblOcTitle" Text="SMART NVIDIA 1-CLICK AUTO-OC" FontSize="10.5" FontWeight="Bold" Foreground="#34D399"/>
+                            <TextBlock x:Name="LblOcOnly" Text="NVIDIA ONLY" FontSize="10" FontWeight="Bold" Foreground="#71717A" HorizontalAlignment="Right"/>
                         </DockPanel>
 
                         <StackPanel Grid.Row="1" VerticalAlignment="Center">
@@ -2739,7 +2745,7 @@ $script:WpfXaml = @"
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="MATCH-DAY UTILITIES" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,10"/>
+                        <TextBlock x:Name="LblMatchHdr" Grid.Row="0" Text="MATCH-DAY UTILITIES" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,10"/>
                         <StackPanel Grid.Row="1" VerticalAlignment="Center">
                             <Button x:Name="BtnSteamAffinity" Content="Launch Steam (No Core 0 Affinity)" Style="{StaticResource ActionBtn}" Background="#1E1B4B" BorderBrush="#6366F1" Margin="0,0,0,8"
                                     ToolTip="Cleanly restarts Steam without CPU 0 &amp; 1 so CS2 inherits clean non-Core-0 affinity with FACEIT AC"/>
@@ -2760,7 +2766,7 @@ $script:WpfXaml = @"
                     <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2" Style="{StaticResource HeroBtn}" Margin="0,0,10,0"/>
                     <Button x:Name="BtnCustomize" Content="Customize (11/12)" Style="{StaticResource ActionBtn}" Margin="0,0,12,0"
                             ToolTip="All 11 default modules are enabled; 1 optional ISP-specific module (1.0 Gbps link lock) is unchecked by default."/>
-                    <TextBlock Text="Auto-backups first | 100% Reversible | Audio &amp; Anti-Cheat Untouched" Foreground="#71717A" FontSize="11.5" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LblActionHint" Text="Auto-backups first | 100% Reversible | Audio &amp; Anti-Cheat Untouched" Foreground="#71717A" FontSize="11.5" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -2832,8 +2838,8 @@ $script:CustomizeXaml = @"
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
-            <TextBlock Text="Customize 1-Click Optimize Modules" FontSize="17" FontWeight="Bold" Foreground="#F4F4F5"/>
-            <TextBlock Text="11 universal improvements are checked by default; 1 ISP-specific option (1.0 Gbps link lock) is opt-in only." FontSize="12" Foreground="#A1A1AA" Margin="0,3,0,0"/>
+            <TextBlock x:Name="ModTitle" Text="Customize 1-Click Optimize Modules" FontSize="17" FontWeight="Bold" Foreground="#F4F4F5"/>
+            <TextBlock x:Name="ModSub" Text="11 universal improvements are checked by default; 1 ISP-specific option (1.0 Gbps link lock) is opt-in only." FontSize="12" Foreground="#A1A1AA" Margin="0,3,0,0"/>
         </StackPanel>
 
         <Border Grid.Row="1" Background="#111114" BorderBrush="#27272A" BorderThickness="1" CornerRadius="10" Padding="14,12">
@@ -2906,7 +2912,9 @@ function Start-WinCS2LabGui {
 
     $ctl = @{}
     foreach ($name in @(
-        'AdminBadge','AdminBadgeText','TxtOs','TxtCs2Path','ScoreBox','TxtScore',
+        'AdminBadge','AdminBadgeText','LblSafeBadge','BtnLangEn','BtnLangEs','LblScoreTitle',
+        'LblCpuHdr','LblGpuHdr','LblRamHdr','LblNetHdr','LblLogHdr','LblOcTitle','LblOcOnly','LblMatchHdr','LblActionHint',
+        'TxtOs','TxtCs2Path','ScoreBox','TxtScore',
         'TxtCpuName','TxtCpuMeta','TxtPowerMeta','TxtGpuName','TxtGpuClocks','TxtGpuTempPl',
         'TxtRamTotal','TxtRamFree','TxtStorage','TxtNetSummary','TxtTcpStatus','TxtSecurity',
         'LstChecklist','BtnTabAudit','BtnTabBloat','BtnOpenUninstall','PanelBloat','TxtBloatSummary','LstBloat','TxtLog',
@@ -2920,17 +2928,96 @@ function Start-WinCS2LabGui {
 
     $selectedOptions = Get-DefaultOptimizeOptions
 
+    # Auto-detect system UI language (EN / ES) with optional user override saved to lang.txt
+    $langFile = Join-Path $script:DataDir 'lang.txt'
+    $curLang = if (Test-Path $langFile) { (Get-Content -Path $langFile -Raw -ErrorAction SilentlyContinue).Trim().ToLower() } else { '' }
+    if ($curLang -notin @('en','es')) {
+        $curLang = if ([System.Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -ieq 'es') { 'es' } else { 'en' }
+    }
+    $script:UiLang = $curLang
+    $u = { param([string]$s) [regex]::Unescape($s) }
+
     $brushConv = New-Object Windows.Media.BrushConverter
     $isAdmin = Test-IsAdmin
     if ($isAdmin) {
         $ctl.AdminBadge.Background = $brushConv.ConvertFrom('#064E3B')
-        $ctl.AdminBadgeText.Text = 'ADMIN MODE'
         $ctl.AdminBadgeText.Foreground = $brushConv.ConvertFrom('#34D399')
     } else {
         $ctl.AdminBadge.Background = $brushConv.ConvertFrom('#451A03')
-        $ctl.AdminBadgeText.Text = 'READ-ONLY (Run as Admin to apply)'
         $ctl.AdminBadgeText.Foreground = $brushConv.ConvertFrom('#FBBF24')
     }
+
+    $applyUiLanguage = {
+        param([string]$Lang, [bool]$SavePref = $false)
+        $script:UiLang = if ($Lang -eq 'es') { 'es' } else { 'en' }
+        if ($SavePref) { try { Set-Content -Path $langFile -Value $script:UiLang -Encoding ASCII -Force -ErrorAction SilentlyContinue } catch {} }
+        $isEs = ($script:UiLang -eq 'es')
+        $ctl.BtnLangEn.Background = $brushConv.ConvertFrom($(if (-not $isEs) { '#6366F1' } else { 'Transparent' }))
+        $ctl.BtnLangEn.Foreground = $brushConv.ConvertFrom($(if (-not $isEs) { '#FFFFFF' } else { '#71717A' }))
+        $ctl.BtnLangEs.Background = $brushConv.ConvertFrom($(if ($isEs) { '#6366F1' } else { 'Transparent' }))
+        $ctl.BtnLangEs.Foreground = $brushConv.ConvertFrom($(if ($isEs) { '#FFFFFF' } else { '#71717A' }))
+
+        $cnt = @($selectedOptions.Values | Where-Object { $_ -eq $true }).Count
+        if ($isEs) {
+            $win.Title = & $u 'WinCS2Lab v2.0 - Optimizador Windows 11 CS2, Steam, Apps Penalizadoras y Auto-OC NVIDIA'
+            $ctl.AdminBadgeText.Text    = if ($isAdmin) { 'MODO ADMIN' } else { 'SOLO LECTURA (Ejecutar como Admin)' }
+            $ctl.LblSafeBadge.Text      = 'SEGURO FACEIT | VAC | VANGUARD'
+            $ctl.LblScoreTitle.Text     = 'ESTADO CS2'
+            $ctl.LblCpuHdr.Text         = & $u 'CPU Y PLAN DE ENERG\u00CDA'
+            $ctl.LblGpuHdr.Text         = & $u 'GR\u00C1FICA Y FRECUENCIAS'
+            $ctl.LblRamHdr.Text         = 'MEMORIA Y SENSORES'
+            $ctl.LblNetHdr.Text         = 'RED Y ANTI-CHEAT'
+            $ctl.LblLogHdr.Text         = & $u 'REGISTRO EN VIVO'
+            $ctl.LblOcTitle.Text        = 'AUTO-OC NVIDIA EN 1 CLIC'
+            $ctl.LblOcOnly.Text         = 'SOLO NVIDIA'
+            $ctl.LblMatchHdr.Text       = 'UTILIDADES DE PARTIDA'
+            $ctl.LblActionHint.Text     = 'Copia autom\u00E1tica | 100% Reversible | Audio y Anti-Cheat intactos'
+            $ctl.LblActionHint.Text     = & $u $ctl.LblActionHint.Text
+            $ctl.BtnTabAudit.Content    = & $u 'Auditor\u00EDa Windows 11 (12)'
+            $ctl.BtnOpenUninstall.Content = 'Abrir Desinstalar Apps'
+            $ctl.BtnSmartOc.Content     = 'Auto-OC GPU (1 Clic)'
+            $ctl.BtnRevertOc.Content    = 'GPU Stock'
+            $ctl.BtnSteamAffinity.Content = 'Iniciar Steam (Sin Core 0)'
+            $ctl.BtnMatchMode.Content   = 'Modo Partida CS2 (Cerrar Sensores/Navegadores + RAM)'
+            $ctl.BtnCleanCaches.Content = & $u 'Limpiar Cach\u00E9s GPU y Temporales'
+            $ctl.BtnOptimizeAll.Content = 'Optimizar Windows 11 para CS2 (1 Clic)'
+            $ctl.BtnCustomize.Content   = "Personalizar ($cnt/$($selectedOptions.Count))"
+            $ctl.BtnRescan.Content      = 'Reescanear'
+            $ctl.BtnRevertAll.Content   = 'Restaurar Todo'
+        } else {
+            $win.Title = 'WinCS2Lab v2.0 - Windows 11 CS2 Fine-Tuning, Steam Tuning, Penalty Software & Smart NVIDIA Auto-OC'
+            $ctl.AdminBadgeText.Text    = if ($isAdmin) { 'ADMIN MODE' } else { 'READ-ONLY (Run as Admin to apply)' }
+            $ctl.LblSafeBadge.Text      = 'FACEIT | VAC | VANGUARD SAFE'
+            $ctl.LblScoreTitle.Text     = 'CS2 READINESS'
+            $ctl.LblCpuHdr.Text         = 'CPU & POWER PLAN'
+            $ctl.LblGpuHdr.Text         = 'GRAPHICS & LIVE CLOCKS'
+            $ctl.LblRamHdr.Text         = 'MEMORY & SENSORS'
+            $ctl.LblNetHdr.Text         = 'NETWORK & ANTI-CHEAT'
+            $ctl.LblLogHdr.Text         = 'LIVE EXECUTION LOG'
+            $ctl.LblOcTitle.Text        = 'SMART NVIDIA 1-CLICK AUTO-OC'
+            $ctl.LblOcOnly.Text         = 'NVIDIA ONLY'
+            $ctl.LblMatchHdr.Text       = 'MATCH-DAY UTILITIES'
+            $ctl.LblActionHint.Text     = 'Auto-backups first | 100% Reversible | Audio & Anti-Cheat Untouched'
+            $ctl.BtnTabAudit.Content    = 'Windows 11 Audit (12)'
+            $ctl.BtnOpenUninstall.Content = 'Open Uninstall Apps'
+            $ctl.BtnSmartOc.Content     = '1-Click Auto-OC GPU'
+            $ctl.BtnRevertOc.Content    = 'Stock GPU'
+            $ctl.BtnSteamAffinity.Content = 'Launch Steam (No Core 0 Affinity)'
+            $ctl.BtnMatchMode.Content   = 'CS2 Match Mode (Stop Sensors/Browsers + RAM)'
+            $ctl.BtnCleanCaches.Content = 'Clean GPU Shader & Temp Caches'
+            $ctl.BtnOptimizeAll.Content = '1-Click Optimize Windows 11 for CS2'
+            $ctl.BtnCustomize.Content   = "Customize ($cnt/$($selectedOptions.Count))"
+            $ctl.BtnRescan.Content      = 'Rescan'
+            $ctl.BtnRevertAll.Content   = 'Factory Revert All'
+        }
+        if ($state -and $state.Snapshot -and $state.Snapshot.FpsDrainAudit -and $state.Snapshot.FpsDrainAudit.TotalCount -gt 0) {
+            $fd = $state.Snapshot.FpsDrainAudit
+            $lblP = if ($isEs) { & $u 'Apps Penalizadoras' } else { 'Penalty Software' }
+            $ctl.BtnTabBloat.Content = "$lblP ($($fd.TotalCount) | ~$($fd.EstMinPct)-$($fd.EstMaxPct)%)"
+        }
+    }
+    $ctl.BtnLangEn.Add_Click({ & $applyUiLanguage 'en' $true })
+    $ctl.BtnLangEs.Add_Click({ & $applyUiLanguage 'es' $true })
 
     $state = [hashtable]::Synchronized(@{
         Busy      = $false
@@ -3045,7 +3132,8 @@ function Start-WinCS2LabGui {
             $fd = $s.FpsDrainAudit
             if ($fd.TotalCount -gt 0) {
                 $ctl.BtnTabBloat.Visibility = 'Visible'
-                $ctl.BtnTabBloat.Content = "Penalty Software ($($fd.TotalCount) | ~$($fd.EstMinPct)-$($fd.EstMaxPct)%)"
+                $lblP = if ($script:UiLang -eq 'es') { 'Apps Penalizadoras' } else { 'Penalty Software' }
+                $ctl.BtnTabBloat.Content = "$lblP ($($fd.TotalCount) | ~$($fd.EstMinPct)-$($fd.EstMaxPct)%)"
                 $ctl.BtnTabBloat.Foreground = $brushConv.ConvertFrom($(if ($fd.RunningCount -gt 0) { '#FB923C' } else { '#FBBF24' }))
                 $ctl.TxtBloatSummary.Foreground = $brushConv.ConvertFrom($(if ($fd.RunningCount -gt 0) { '#FB923C' } else { '#FBBF24' }))
                 $ctl.TxtBloatSummary.Text = "$($fd.SummaryText)  |  Only showing installed apps. Never auto-uninstalled."
@@ -3125,6 +3213,27 @@ function Start-WinCS2LabGui {
         $dlg = [Windows.Markup.XamlReader]::Load($cReader)
         $dlg.Owner = $win
 
+        if ($script:UiLang -eq 'es') {
+            $dlg.Title = & $u 'Personalizar M\u00F3dulos en 1 Clic - WinCS2Lab'
+            $dlg.FindName('ModTitle').Text = & $u 'Personalizar M\u00F3dulos de Optimizaci\u00F3n (1 Clic)'
+            $dlg.FindName('ModSub').Text   = & $u '11 mejoras universales marcadas por defecto; 1 opci\u00F3n espec\u00EDfica de ISP (enlace 1.0 Gbps) es opcional.'
+            $dlg.FindName('BtnSelectAll').Content    = 'Recomendados por Defecto'
+            $dlg.FindName('BtnFpsOnly').Content      = 'Solo FPS (Sin Red)'
+            $dlg.FindName('BtnSaveCustomize').Content = 'Guardar y Cerrar'
+            $dlg.FindName('OptPowerAndUsb').Content   = & $u 'Plan de Energ\u00EDa, Mejor Rendimiento, NVMe, PCIe ASPM y USB'
+            $dlg.FindName('OptMouseAndKeys').Content  = & $u 'Rat\u00F3n Sin Aceleraci\u00F3n, Teclado R\u00E1pido y Sin StickyKeys'
+            $dlg.FindName('OptDisplayAndGame').Content = & $u 'Pantalla MPO, HAGS, DirectX Flip-Model + VRR y Modo Juego'
+            $dlg.FindName('OptCleanShell').Content    = & $u 'Shell Limpio, Steam WebView, Telemetr\u00EDa, IA y Edge 2\u00BA Plano'
+            $dlg.FindName('OptSafeDebloat').Content   = 'Limpieza Segura de Bloatware y Windows Recall'
+            $dlg.FindName('OptRamKernelMsi').Content  = 'RAM, Temporizador Kernel, MMCSS, PCIe MSI y Exclusiones Defender'
+            $dlg.FindName('OptServicesAndTasks').Content = 'Servicios Seguros y Tareas Programadas con Picos de CPU'
+            $dlg.FindName('OptNvidiaDrs').Content     = 'Perfil Driver NVIDIA (NVAPI DRS para cs2.exe - Reflex Seguro)'
+            $dlg.FindName('OptNetworkBbr2').Content   = 'Ethernet Bajo Jitter + MSI-X Prioridad Alta + Win11 BBRv2 Seguro'
+            $dlg.FindName('OptCloudflareDns').Content = 'DNS Cloudflare IPv4 e IPv6 (1.1.1.1 / 1.0.0.1)'
+            $dlg.FindName('OptCore0Shortcut').Content = 'Crear Acceso Directo: Iniciar Steam (Sin Core 0 - Opcional)'
+            $dlg.FindName('OptLockLink1Gbps').Content = '[Opcional] Negociar 1.0 Gbps Full Duplex (Solo NIC 2.5G+ en fibra ~1G)'
+        }
+
         $map = [ordered]@{
             PowerAndUsb      = $dlg.FindName('OptPowerAndUsb')
             MouseAndKeys     = $dlg.FindName('OptMouseAndKeys')
@@ -3151,7 +3260,8 @@ function Start-WinCS2LabGui {
         $dlg.FindName('BtnSaveCustomize').Add_Click({
             foreach ($k in $map.Keys) { $selectedOptions[$k] = [bool]$map[$k].IsChecked }
             $cnt = @($selectedOptions.Values | Where-Object { $_ -eq $true }).Count
-            $ctl.BtnCustomize.Content = "Customize ($cnt/$($selectedOptions.Count))"
+            $cLbl = if ($script:UiLang -eq 'es') { 'Personalizar' } else { 'Customize' }
+            $ctl.BtnCustomize.Content = "$cLbl ($cnt/$($selectedOptions.Count))"
             $dlg.DialogResult = $true
             $dlg.Close()
         })
@@ -3294,6 +3404,7 @@ function Start-WinCS2LabGui {
         }
     })
 
+    & $applyUiLanguage $script:UiLang $false
     $ctl.TxtLog.AppendText("WinCS2Lab v$($script:Version) ready. Backups stored in: $($script:DataDir)`r`n")
     $timer.Start()
     & $triggerScan
