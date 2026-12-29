@@ -23,7 +23,7 @@ Press **Win + X** &rarr; **Terminal (Admin)** and run:
 irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 ```
 
-> All **14 default fine-tuning modules** (including **Native Persistent NVIDIA GPU Auto-OC** with zero MSI Afterburner open or on startup) are enabled for instant **1-Click Optimize** — or click **Customize (14/15)** anytime to toggle anything you prefer. Auto-creates a System Restore Point + full JSON & CS2 config backup with **1-Click Factory Revert**.
+> All **15 default optimal modules** (including **Native Persistent NVIDIA GPU Auto-OC** with zero MSI Afterburner open or on startup, and **1.0 Gbps Full Duplex low-jitter negotiation**) are enabled for instant **1-Click Optimize** — or click **Customize (15/15)** anytime to toggle anything you prefer. Auto-creates a System Restore Point + full JSON & CS2 config backup with **1-Click Factory Revert**.
 
 ---
 
@@ -45,7 +45,7 @@ Let's be completely upfront about what to expect:
 | **Display MPO ON, Flip-Model, Raw Mouse & Balanced Power Plan** | **Real Hygiene / Anti-Stutter** | Fixes common misconfigurations (like broken "Ultimate Performance" plans on AMD X3D / Intel Hybrid CPUs, Pointer Precision acceleration, Game DVR, or disabled MPO). |
 | **Safe Services, Scheduled Tasks & Debloat** | **Small / Consistency** | Won't raise average FPS; prevents random mid-match background telemetry/update CPU wakes and saves ~50–150 MB RAM. |
 | **Low-Jitter NIC (`TX=512`, IntMod/EEE Off) & Safe Win11 `BBRv2`** | **Small / Sub-ms Consistency** | Cuts ~0.2–1.0 ms NIC coalescing jitter (tiny CPU interrupt trade-off on 1G loads). `BBRv2` tames *background TCP traffic* (CS2 itself uses UDP), with 6 loopback tests & auto-rollback. |
-| **Opt-In 1.0 Gbps Full Duplex Link Negotiation** *(Unchecked by default)* | **Loaded Bufferbloat Only (ISP-Specific)** | Only for **2.5GbE+ NICs on ~1 Gbps over-provisioned fiber plans** where >1G bursts hit the ISP BNG policer (+20–35 ms loaded download bloat). **Zero effect on unloaded ping**; leave unchecked on true >1 Gbps plans or SQM/CAKE routers. |
+| **1.0 Gbps Full Duplex Link Negotiation** *(Default on 2.5GbE+ NICs)* | **Lower Loaded Jitter & Bufferbloat** | Caps 2.5GbE+ Ethernet ports to 1.0 Gbps Full Duplex by default to prevent bursty ISP/router queuing and reduce jitter even on faster connections (auto-skipped on &le;1G NICs; easily unchecked in **Customize** if you want multi-gig downloads). |
 | **`DisablePagingExecutive`, `Prefetch=0`, `MMCSS`, `AFD=1500`, `TcpAckFrequency`, `TCPNoDelay`, `GlobalTimer`, `PowerThrottling`, `NoCore0`** | **Low / Minimal / PC-Dependent** | Kept for enthusiast completeness & edge cases (clearly commented in code and toggleable in **Customize**). Modern Windows 11 handles most of these well already, and CS2 uses UDP (`<1024 B`), so don't expect dramatic gains from these alone — benchmark on your own PC! |
 
 **What we deliberately NEVER touch (Anti-Breakage Policy):** Never disables VBS, HVCI (Memory Integrity), Secure Boot, TPM 2.0, Windows Defender Real-Time Protection, Windows 11 MPO, Store/Xbox/OneDrive, or audio devices.
@@ -94,7 +94,7 @@ Let's be completely upfront about what to expect:
         <li><strong>100% Vendor-Agnostic Network Parity with WinJitterLab:</strong> Works across Realtek, Intel I219/I225/I226, Killer, Marvell &amp; Broadcom — disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, Power Saving, LSOv2, RSC, ARP/NS Offload, Wake-on-LAN, Priority/VLAN (when unused), OS Power Management &amp; <code>ms_pacer</code> while keeping HW Checksums ON</li>
         <li>Sets optimal <code>TX=512 / RX=512</code>, NIC <strong>MSI-X Mode &amp; High IRQ Priority</strong>, <code>PowerDownPll=0</code>, <code>PnPCapabilities=24</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS</li>
         <li><strong>Safe BBRv2 + Kernel Pacing (<code>always</code>):</strong> Disables IPv4/IPv6 <code>loopbacklargemtu</code> first, runs <strong>6 live loopback stress tests</strong>, and auto-rolls back to CUBIC if anything fails</li>
-        <li><strong>Opt-In 1.0 Gbps Link Negotiation (Unchecked by Default):</strong> Available in <strong>Customize</strong> strictly for 2.5GbE+ NICs on ~1 Gbps over-provisioned ISP plans to keep background downloads below the ISP BNG shaper (zero effect on unloaded ping; automatically skipped on &le;1G NICs)</li>
+        <li><strong>1.0 Gbps Full Duplex Link Negotiation (Default on 2.5GbE+ NICs):</strong> Caps multi-gig Ethernet NICs to 1.0 Gbps Full Duplex by default to tame bursty router/ISP queuing and keep loaded jitter low even on faster connections (auto-skipped on &le;1G NICs; toggleable in <strong>Customize</strong> &amp; 100% restored on Factory Revert)</li>
       </ul>
     </td>
   </tr>
