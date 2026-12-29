@@ -174,7 +174,7 @@
     <div class="container nav-inner">
       <div class="brand">
         <span>WinCS2Lab</span>
-        <span class="badge">v1.0 • MIT Open Source</span>
+        <span class="badge">v1.1 • MIT Open Source</span>
       </div>
       <div class="nav-links">
         <a href="#features">Optimizations</a>
@@ -236,12 +236,12 @@
         </div>
 
         <div class="card">
-          <span class="card-tag">02 • Display MPO &amp; DirectX</span>
-          <h3>Lower Compositing &amp; Flip-Model Latency</h3>
+          <span class="card-tag">02 • Mouse, Display MPO &amp; Clean Shell</span>
+          <h3>Raw Input, Flip-Model &amp; Zero Popups</h3>
           <ul>
-            <li>Ensures Windows 11 <strong>MPO</strong> stays enabled (removes legacy <code>OverlayTestMode</code>)</li>
-            <li>Cleans <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code> from <code>cs2.exe</code></li>
-            <li>Enables Windowed Flip-Model (<code>SwapEffectUpgradeEnable=1</code>), High-Perf GPU for CS2, Game Mode ON &amp; Game DVR OFF</li>
+            <li>Disables Windows Mouse Acceleration (Pointer Precision OFF) &amp; StickyKeys / FilterKeys mid-clutch popups</li>
+            <li>Keeps Windows 11 <strong>MPO</strong> ON, enables Flip-Model (<code>SwapEffectUpgradeEnable=1</code>), Game Mode ON, Game DVR &amp; DWM Transparency OFF</li>
+            <li>Disables Widgets, Bing Search web spikes, Copilot, silent BitLocker auto-encryption &amp; optional safe bloatware/Recall cleanup</li>
           </ul>
         </div>
 
@@ -269,19 +269,19 @@
           <span class="card-tag">05 • Network &amp; Safe BBRv2</span>
           <h3>Low-Jitter Ethernet + Loopback Guard</h3>
           <ul>
-            <li>Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, LSOv2, RSC, <code>ms_pacer</code> &amp; OS UDP URO/USO</li>
+            <li>Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, LSOv2, RSC, <code>ms_pacer</code> &amp; OS UDP URO/USO; sets optimal <code>TX=512</code> &amp; NIC power-down off</li>
             <li>Sets <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code>, optional Cloudflare DNS (<code>1.1.1.1</code>)</li>
-            <li><strong>Safe Win11 BBRv2:</strong> Disables IPv4/IPv6 <code>loopbacklargemtu</code> first, runs 6 live stress tests, and auto-rolls back to CUBIC if needed</li>
+            <li><strong>Safe Win11 BBRv2 + Kernel Pacing:</strong> Disables IPv4/IPv6 <code>loopbacklargemtu</code> first, enables <code>pacingprofile=always</code>, runs 6 live stress tests, and auto-rolls back to CUBIC if needed</li>
           </ul>
         </div>
 
         <div class="card">
-          <span class="card-tag">06 • NVIDIA DRS &amp; Match-Day Tools</span>
+          <span class="card-tag">06 • NVIDIA DRS, Sensor Guard &amp; Match Tools</span>
           <h3>Ready-to-Queue Utilities Built In</h3>
           <ul>
             <li>Auto-tunes CS2 NVIDIA DRS profile (Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off) while leaving all audio devices untouched</li>
-            <li><strong>Launch Steam (No Core 0):</strong> Dynamic CPU mask excluding CPU 0 &amp; 1 for FACEIT AC</li>
-            <li><strong>CS2 Match Mode</strong> &amp; <strong>1-Click Shader/Temp Cache Cleaner</strong></li>
+            <li><strong>Launch Steam (No Core 0) + Desktop Shortcut:</strong> Dynamic CPU mask excluding CPU 0 &amp; 1 for FACEIT AC</li>
+            <li><strong>Sensor-Polling Detector, EXPO/XMP Check, Match Mode</strong> &amp; <strong>1-Click Cache Cleaner</strong></li>
           </ul>
         </div>
       </div>
