@@ -4,7 +4,7 @@
 
 **Enthusiast Windows 11 CS2 Fine-Tuning, Low-Jitter Network & Smart NVIDIA Auto-OC Suite**
 
-[![Version](https://img.shields.io/badge/version-v1.9.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
+[![Version](https://img.shields.io/badge/version-v2.0.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
 [![Platform](https://img.shields.io/badge/Windows_11-PowerShell_5.1%2B-18181B?style=flat-square&logo=windows11&logoColor=white)](https://winoptimusprime.github.io/WinCS2Lab/)
 [![Anti-Cheat](https://img.shields.io/badge/FACEIT_%7C_VAC_%7C_Vanguard-100%25_Safe-10B981?style=flat-square)](#safety--anti-cheat-guarantees)
 [![License](https://img.shields.io/badge/License-MIT-27272A?style=flat-square)](LICENSE)
@@ -66,10 +66,11 @@ Let's be completely upfront about what to expect:
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>Raw Input, Display MPO &amp; Clean Shell</h3>
+      <h3>Raw Input, Display MPO, HAGS &amp; Clean Shell</h3>
       <ul>
-        <li>Disables Windows Mouse Acceleration (<code>Pointer Precision OFF</code>) &amp; StickyKeys / FilterKeys mid-clutch popups</li>
-        <li>Keeps Windows 11 <strong>MPO</strong> ON, removes <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code>, enables DirectX Flip-Model &amp; CS2 High-Performance GPU</li>
+        <li>Disables Windows Mouse Acceleration (<code>Pointer Precision OFF</code>), sets crisp Keyboard repeat (<code>0/31</code>) &amp; disables StickyKeys / FilterKeys mid-clutch popups</li>
+        <li>Keeps Windows 11 <strong>MPO</strong> ON, enables <strong>HAGS</strong> (<code>HwSchMode=2</code>), removes <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code>, merges DirectX <strong>Flip-Model + VRR Optimization</strong> (preserving <code>AutoHDR</code>) &amp; sets CS2 High-Performance GPU</li>
+        <li><strong>Read-Only CS2 Video Config Advisory:</strong> Automatically flags if <code>cs2_video.txt</code> has Ambient Occlusion ON (+15–35 P1 FPS gain when disabled) or HDR=Quality without ever editing your CS2 files</li>
         <li><strong>Steam Client Low-Overhead Tuning:</strong> Disables Steam WebView GPU acceleration (<code>GPUAccelWebViewsV3=0</code>), H.264 hardware decoding (<code>H264HWAccel=0</code>), smooth scrolling &amp; extra overlay scaling so <code>steamwebhelper.exe</code> stops stealing GPU/DWM cycles while keeping Shift+Tab &amp; invites working</li>
         <li><strong>Win11 Footprint Reduction (Win11Debloat-class):</strong> Disables Background UWP Apps, Startup Serialization Delay, Explorer Background Preloading, Fast Startup (Hiberboot), Storage Sense scans, Windows Suggestions/Lockscreen Tips/Toast ads, Telemetry, Windows/Notepad/Paint AI &amp; Recall, and Edge Startup Boost &amp; Background Mode (preserves Edge passwords, Chrome &amp; Clipboard History)</li>
         <li>Removes <strong>21 safe consumer bloat apps</strong> &amp; Recall (<strong>never touches</strong> Store, Xbox, OneDrive, Outlook, Photos, Snipping Tool, Printers, Local Search, or Hello)</li>
@@ -78,18 +79,18 @@ Let's be completely upfront about what to expect:
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>RAM, Kernel, Services &amp; NVIDIA DRS</h3>
+      <h3>RAM, Kernel, PCIe MSI &amp; NVIDIA DRS</h3>
       <ul>
         <li><code>DisablePagingExecutive=1</code> (&ge;16 GB), disables Memory Compression (&ge;24 GB) &amp; legacy disk Prefetch on SSD/NVMe</li>
-        <li><code>GlobalTimerResolutionRequests=1</code>, <code>PowerThrottlingOff=1</code>, MMCSS Games High Priority, HD Audio PCI MSI Mode</li>
+        <li><code>GlobalTimerResolutionRequests=1</code>, <code>PowerThrottlingOff=1</code>, MMCSS Games High Priority, and <strong>hardware-safe PCIe MSI Mode across GPU, USB xHCI Host Controllers, NIC &amp; HD Audio</strong> (only where the device already exposes MSI support)</li>
         <li>Trims <strong>30 safe background services</strong> (including <code>DiagTrack</code>, <code>WerSvc</code>, <code>WSAIFabricSvc</code>, <code>SysMain</code> — protects Wi-Fi, Printers &amp; Search) &amp; disables <strong>54 periodic telemetry/CPU-spike scheduled tasks</strong></li>
-        <li>Tunes <code>cs2.exe</code> NVIDIA DRS profile (Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off) &amp; adds CS2/FACEIT Defender exclusions</li>
+        <li>Tunes <code>cs2.exe</code> NVIDIA DRS profile (Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off &amp; High-Perf Texture Quality — deliberately Reflex-safe, with full <code>nvdrsdb*.bin</code> backup &amp; revert) &amp; adds CS2/FACEIT Defender exclusions</li>
       </ul>
     </td>
     <td width="50%" valign="top">
       <h3>Low-Jitter Network &amp; Safe Win11 BBRv2</h3>
       <ul>
-        <li><strong>100% Network Parity with WinJitterLab:</strong> Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, Power Saving, LSOv2, RSC, ARP/NS Offload, Wake-on-LAN, Priority/VLAN (when unused), OS Power Management &amp; <code>ms_pacer</code> while keeping HW Checksums ON</li>
+        <li><strong>100% Vendor-Agnostic Network Parity with WinJitterLab:</strong> Works across Realtek, Intel I219/I225/I226, Killer, Marvell &amp; Broadcom — disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, Power Saving, LSOv2, RSC, ARP/NS Offload, Wake-on-LAN, Priority/VLAN (when unused), OS Power Management &amp; <code>ms_pacer</code> while keeping HW Checksums ON</li>
         <li>Sets optimal <code>TX=512 / RX=512</code>, NIC <strong>MSI-X Mode &amp; High IRQ Priority</strong>, <code>PowerDownPll=0</code>, <code>PnPCapabilities=24</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS</li>
         <li><strong>Safe BBRv2 + Kernel Pacing (<code>always</code>):</strong> Disables IPv4/IPv6 <code>loopbacklargemtu</code> first, runs <strong>6 live loopback stress tests</strong>, and auto-rolls back to CUBIC if anything fails</li>
         <li><strong>Opt-In 1.0 Gbps Link Negotiation (Unchecked by Default):</strong> Available in <strong>Customize</strong> strictly for 2.5GbE+ NICs on ~1 Gbps over-provisioned ISP plans to keep background downloads below the ISP BNG shaper (zero effect on unloaded ping; automatically skipped on &le;1G NICs)</li>
