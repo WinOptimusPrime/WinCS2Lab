@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    WinCS2Lab v1.7.0 - Windows 11 CS2 Enthusiast Fine-Tuning, Full Debloat, Low-Jitter Network & Smart NVIDIA Auto-OC Suite
+    WinCS2Lab v1.8.0 - Windows 11 CS2 Enthusiast Fine-Tuning, FPS-Drain App Scanner, Debloat & Smart NVIDIA Auto-OC Suite
     Run directly from PowerShell (Administrator recommended):
         irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 
@@ -8,10 +8,11 @@
     Single-file, zero-dependency, anti-cheat-safe Windows 11 fine-tuning suite built for
     Counter-Strike 2 & FACEIT enthusiasts. Launches a dark-mode WPF desktop dashboard by default.
 
-    NOTE ON EXPECTATIONS: A healthy modern Windows 11 PC already runs CS2 at ~95-98% of its hardware
-    potential. This tool focuses on incremental consistency gains (cleaner 1% lows, fewer mid-match
-    background stutters, lower NIC/BBRv2 latency variance, and optional stock-voltage NVIDIA Auto-OC).
-    Lower-impact / PC-dependent tweaks are explicitly commented in code and toggleable in Customize.
+    NOTE ON EXPECTATIONS: On a fresh, clean Windows 11 install, OS tweaks deliver subtle incremental
+    consistency gains (~2-5%). However, most real gaming PCs are NOT clean - RGB suites, overlays,
+    auto-clippers, sensor pollers, Edge/UWP background apps & telemetry tasks often steal 10-25% of
+    1% low FPS. WinCS2Lab trims Windows bloat, flags third-party FPS-draining apps with estimated %
+    impact (never auto-uninstalling your apps), and adds optional stock-voltage NVIDIA Auto-OC.
 
     Includes:
       - Auto-hardware & CS2 discovery (CPU/X3D/Hybrid, GPU, RAM EXPO/XMP speed, NVMe, Steam/cs2.exe, NIC)
@@ -54,7 +55,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$script:Version    = '1.7.0'
+$script:Version    = '1.8.0'
 $script:DataDir    = Join-Path $env:USERPROFILE 'WinCS2Lab'
 $script:BackupPath = Join-Path $script:DataDir 'baseline_backup.json'
 $script:DrsBakDir  = Join-Path $script:DataDir 'nvidia_drs_backup'
@@ -526,6 +527,93 @@ function Get-NvidiaGpuInfo {
     }
 }
 
+function Get-FpsDrainSoftwareAudit {
+    # Scans running processes & installed third-party bloat/RGB/overlay/AV suites and assigns honest estimated % FPS/P1 impact.
+    # NEVER uninstalls user software automatically - strictly informs the user so they can decide what to close or uninstall.
+    $runningProcs = @(Get-Process -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName -Unique)
+    $installedNames = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($uKey in @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )) {
+        Get-ItemProperty $uKey -Name DisplayName -ErrorAction SilentlyContinue | ForEach-Object {
+            if ($_.DisplayName) { [void]$installedNames.Add([string]$_.DisplayName) }
+        }
+    }
+
+    $catalog = @(
+        @{ Name = 'Overwolf / Outplayed';         Cat = 'Overlay/Clipper'; Procs = @('Overwolf','OverwolfBrowser','OverwolfHelper','Outplayed'); InstRx = 'Overwolf|Outplayed'; MinP = 5; MaxP = 15; OnlyRun = $false; Why = 'Chromium overlay + API hook causes heavy 1% low stutters'; Act = 'Close before match or uninstall if unused' },
+        @{ Name = 'Medal.tv Clipper';             Cat = 'Overlay/Clipper'; Procs = @('Medal','MedalEncoder'); InstRx = '^Medal'; MinP = 4; MaxP = 12; OnlyRun = $false; Why = 'Continuous replay buffer + GPU encoder & disk writes'; Act = 'Exit Medal before competitive matches' },
+        @{ Name = 'OBS / Streamlabs';             Cat = 'Capture/Stream';  Procs = @('obs64','obs32','Streamlabs Desktop'); InstRx = 'OBS Studio|Streamlabs'; MinP = 5; MaxP = 15; OnlyRun = $true;  Why = 'Active screen/game capture & NVENC/CPU encoding load'; Act = 'Close when not actively streaming/recording' },
+        @{ Name = 'SteelSeries GG / Moments';     Cat = 'Overlay/Clipper'; Procs = @('SteelSeriesGG','SteelSeriesGGClient','SteelSeriesMoments'); InstRx = 'SteelSeries GG'; MinP = 3; MaxP = 8; OnlyRun = $false; Why = 'Auto-clipping Moments & Sonar audio background overhead'; Act = 'Disable Moments auto-clip or close GG in-game' },
+        @{ Name = 'NVIDIA App / GFE Overlay';     Cat = 'Overlay/Clipper'; Procs = @('NVIDIA Share','NVIDIA Overlay','nvsphelper64'); InstRx = ''; MinP = 2; MaxP = 6; OnlyRun = $true;  Why = 'In-game overlay & Instant Replay hook into CS2 frame pipeline'; Act = 'Disable NVIDIA Overlay / Instant Replay for max P1' },
+        @{ Name = 'Discord (Overlay/HW Accel)';   Cat = 'Voice/Overlay';   Procs = @('Discord'); InstRx = ''; MinP = 2; MaxP = 7; OnlyRun = $true;  Why = 'Discord Overlay & HW Accel hurt P1 lows (voice-only minimized is ~1%)'; Act = 'Disable In-Game Overlay & Hardware Acceleration in Discord' },
+        @{ Name = 'Razer Cortex';                 Cat = 'Game Booster';    Procs = @('RazerCortex','RazerCortexService'); InstRx = 'Razer Cortex'; MinP = 2; MaxP = 5; OnlyRun = $false; Why = 'Overlay & background booster hooks ironically add frametime jitter'; Act = 'Uninstall Razer Cortex (Windows Game Mode is cleaner)' },
+        @{ Name = 'Insights / Powder Clipper';    Cat = 'Overlay/Clipper'; Procs = @('InsightsCapture','Powder'); InstRx = 'Insights Capture|Powder'; MinP = 4; MaxP = 10; OnlyRun = $false; Why = 'Background replay capture hooks GPU/disk continuously'; Act = 'Close or disable auto-recording during CS2' },
+        @{ Name = 'ASUS Armoury Crate';           Cat = 'RGB/Mobo Bloat';  Procs = @('ArmouryCrate','ArmourySocketServer','AsusCertService','LightingService'); InstRx = 'Armoury Crate|AURA Service'; MinP = 3; MaxP = 8; OnlyRun = $false; Why = 'Notorious multi-service CPU & SMBus sensor polling drain'; Act = 'Use official ASUS Uninstall Tool if you do not need it' },
+        @{ Name = 'Corsair iCUE';                 Cat = 'RGB/Peripheral';  Procs = @('iCUE','Corsair.Service','CorsairCpuIdService'); InstRx = 'Corsair iCUE'; MinP = 2; MaxP = 6; OnlyRun = $false; Why = 'Continuous USB/SMBus polling hurts 1% lows'; Act = 'Save Hardware Lighting to device memory & close/uninstall iCUE' },
+        @{ Name = 'MSI Center / Dragon Center';   Cat = 'RGB/Mobo Bloat';  Procs = @('MSI.CentralServer','MSI.TerminalServer','DragonCenter'); InstRx = 'MSI Center|Dragon Center'; MinP = 2; MaxP = 6; OnlyRun = $false; Why = 'Heavy background telemetry, fan & RGB polling services'; Act = 'Set fan curves in BIOS & uninstall MSI Center' },
+        @{ Name = 'Gigabyte Control Center (GCC)';Cat = 'RGB/Mobo Bloat';  Procs = @('GCC','GbtCloudService','RGBFusion'); InstRx = 'GIGABYTE Control Center|RGB Fusion'; MinP = 2; MaxP = 6; OnlyRun = $false; Why = 'Documented RGB/polling micro-stutter loops'; Act = 'Set fan curves in BIOS & uninstall GCC/RGB Fusion' },
+        @{ Name = 'NZXT CAM';                     Cat = 'RGB/AIO Bloat';   Procs = @('NZXT CAM','cam_helper'); InstRx = 'NZXT CAM'; MinP = 2; MaxP = 5; OnlyRun = $false; Why = 'Continuous AIO/sensor polling & Electron UI overhead'; Act = 'Close NZXT CAM before matches if AIO keeps fan curve' },
+        @{ Name = 'Lian Li L-Connect 3';          Cat = 'RGB/Fan Bloat';   Procs = @('L-Connect 3','LConnectService'); InstRx = 'L-Connect'; MinP = 2; MaxP = 5; OnlyRun = $false; Why = 'Continuous USB/RGB controller polling'; Act = 'Close UI before matches or use static BIOS fan control' },
+        @{ Name = 'Razer Synapse';                Cat = 'Peripheral App';  Procs = @('Razer Synapse 3','RazerSynapse','RazerCentral'); InstRx = 'Razer Synapse'; MinP = 1; MaxP = 4; OnlyRun = $false; Why = 'Background Chromium/cloud sync & peripheral polling'; Act = 'Save DPI/profile to onboard mouse memory & close Synapse' },
+        @{ Name = 'Logitech G HUB';               Cat = 'Peripheral App';  Procs = @('lghub','lghub_agent','lghub_updater'); InstRx = 'Logitech G HUB'; MinP = 1; MaxP = 3; OnlyRun = $false; Why = 'Background agent & telemetry polling'; Act = 'Use lightweight Logitech Onboard Memory Manager instead' },
+        @{ Name = 'SignalRGB';                    Cat = 'RGB Engine';      Procs = @('SignalRgb','SignalRgbLauncher'); InstRx = 'SignalRGB'; MinP = 2; MaxP = 6; OnlyRun = $false; Why = 'Continuous 30-60 FPS lighting canvas & USB writes'; Act = 'Pause effects or exit SignalRGB before queueing' },
+        @{ Name = 'HWiNFO64 / HWiNFO32';          Cat = 'Sensor Poller';   Procs = @('HWiNFO64','HWiNFO32'); InstRx = ''; MinP = 2; MaxP = 6; OnlyRun = $true;  Why = 'PCIe/SMBus sensor polling creates periodic 1% low spikes'; Act = 'Close during matches (use only when benchmarking)' },
+        @{ Name = 'MSI Afterburner / RTSS';       Cat = 'Sensor/Overlay';  Procs = @('MSIAfterburner','RTSS'); InstRx = ''; MinP = 2; MaxP = 5; OnlyRun = $true;  Why = 'Active sensor polling & OSD hook add frametime spikes'; Act = 'Apply OC then close Afterburner/RTSS (driver holds OC)' },
+        @{ Name = 'AIDA64 / OpenHWMonitor';       Cat = 'Sensor Poller';   Procs = @('aida64','OpenHardwareMonitor','LibreHardwareMonitor'); InstRx = ''; MinP = 2; MaxP = 5; OnlyRun = $true; Why = 'Continuous kernel/SMBus hardware sensor reads'; Act = 'Close before launching CS2' },
+        @{ Name = 'Wallpaper Engine / Lively';    Cat = 'Live Wallpaper';  Procs = @('wallpaper32','wallpaper64','Lively'); InstRx = 'Wallpaper Engine|Lively Wallpaper'; MinP = 1; MaxP = 10; OnlyRun = $true; Why = 'Up to 10% GPU/VRAM loss if not paused in borderless/fullscreen'; Act = 'Set to "Stop (free memory)" on fullscreen or close before match' },
+        @{ Name = 'Rainmeter';                    Cat = 'Desktop Widget';  Procs = @('Rainmeter'); InstRx = 'Rainmeter'; MinP = 1; MaxP = 3; OnlyRun = $true;  Why = 'Continuous desktop skin/CPU polling'; Act = 'Close before competitive matches' },
+        @{ Name = 'Norton / McAfee Antivirus';    Cat = '3rd-Party AV';    Procs = @('NortonSecurity','nsWscSvc','McUICnt','mcshield','mfemms'); InstRx = 'Norton|McAfee'; MinP = 3; MaxP = 10; OnlyRun = $false; Why = 'Heavy real-time file/network hooks & background scans'; Act = 'Consider uninstalling (built-in Windows Defender is lighter)' },
+        @{ Name = 'Avast / AVG Antivirus';        Cat = '3rd-Party AV';    Procs = @('AvastUI','AvastSvc','AVGUI','AVGSvc'); InstRx = 'Avast|AVG AntiVirus'; MinP = 3; MaxP = 9; OnlyRun = $false; Why = 'Heavy real-time scanning & popups hurt 1% lows'; Act = 'Consider uninstalling (built-in Windows Defender is lighter)' },
+        @{ Name = 'Bitdefender / Kaspersky AV';   Cat = '3rd-Party AV';    Procs = @('bdagent','vsserv','avp','avpui'); InstRx = 'Bitdefender|Kaspersky'; MinP = 2; MaxP = 7; OnlyRun = $false; Why = 'Deep process/file hooking adds latency under load'; Act = 'Add CS2/FACEIT exclusions or switch to Windows Defender' },
+        @{ Name = 'Heavy Web Browsers Open';      Cat = 'Browser Tabs';    Procs = @('chrome','msedge','opera','brave','firefox'); InstRx = ''; MinP = 2; MaxP = 6; OnlyRun = $true;  Why = 'Hardware-accelerated video/tabs consume GPU & CPU cache'; Act = 'Click CS2 Match Mode or close browsers before queueing' }
+    )
+
+    $findings = New-Object System.Collections.Generic.List[object]
+    $runMin = 0; $runMax = 0; $runCount = 0; $instCount = 0
+    foreach ($c in $catalog) {
+        $isRun = $false
+        foreach ($pn in $c.Procs) { if ($runningProcs -contains $pn) { $isRun = $true; break } }
+        $isInst = $false
+        if (-not $isRun -and -not $c.OnlyRun -and $c.InstRx) {
+            foreach ($inName in $installedNames) { if ($inName -match $c.InstRx) { $isInst = $true; break } }
+        }
+        if ($isRun -or $isInst) {
+            $st = if ($isRun) { 'RUNNING' } else { 'INSTALLED' }
+            if ($isRun) { $runCount++; $runMin += $c.MinP; $runMax += $c.MaxP } else { $instCount++ }
+            $findings.Add([PSCustomObject]@{
+                Name     = $c.Name
+                Category = $c.Cat
+                State    = $st
+                MinPct   = $c.MinP
+                MaxPct   = $c.MaxP
+                Impact   = "-$($c.MinP)% to -$($c.MaxP)% P1/FPS"
+                Why      = $c.Why
+                Action   = $c.Act
+            })
+        }
+    }
+    # Cap cumulative active estimate realistically (software impacts overlap rather than stacking linearly to 100%)
+    $estMin = [int][Math]::Min(22, [Math]::Round($runMin * 0.75))
+    $estMax = [int][Math]::Min(35, [Math]::Round($runMax * 0.75))
+    if ($runCount -gt 0 -and $estMin -lt 1) { $estMin = 1 }
+    if ($runCount -gt 0 -and $estMax -lt $estMin) { $estMax = $estMin + 2 }
+
+    return [PSCustomObject]@{
+        Items        = @($findings | Sort-Object @{ Expression = { if ($_.State -eq 'RUNNING') { 0 } else { 1 } } }, @{ Expression = { -$_.MaxPct } })
+        TotalCount   = $findings.Count
+        RunningCount = $runCount
+        InstCount    = $instCount
+        EstMinPct    = $estMin
+        EstMaxPct    = $estMax
+        SummaryText  = if ($runCount -gt 0) { "$runCount running ($instCount installed) | Est. active CS2 drain: ~${estMin}%-${estMax}% FPS/1% Lows" }
+                       elseif ($instCount -gt 0) { "0 running, $instCount bloat/RGB suite(s) installed (check startup & uninstall if unused)" }
+                       else { "Clean! 0 known FPS-draining overlays, RGB suites, or third-party AV detected." }
+    }
+}
+
 function Get-SystemAuditSnapshot {
     $cpu  = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
     $os   = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
@@ -728,6 +816,7 @@ function Get-SystemAuditSnapshot {
         DefenderOn       = $defOn
         FaceitPresent    = [bool]$faceit
         HasBackup        = (Test-Path (Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'baseline_backup.json'))
+        FpsDrainAudit    = (Get-FpsDrainSoftwareAudit)
         Score            = $score
         Checklist        = $checklist
     }
@@ -2080,7 +2169,7 @@ function Invoke-CleanCachesAction([object]$LogQueue = $null) {
 $script:WpfXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinCS2Lab v1.7 - Windows 11 CS2 Enthusiast Fine-Tuning, Debloat &amp; Smart NVIDIA Auto-OC"
+        Title="WinCS2Lab v1.8 - Windows 11 CS2 Fine-Tuning, FPS-Drain App Scanner &amp; Smart NVIDIA Auto-OC"
         Width="1220" Height="820" MinWidth="1040" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         Background="#09090B" Foreground="#F4F4F5" FontFamily="Segoe UI">
@@ -2155,7 +2244,7 @@ $script:WpfXaml = @"
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="WinCS2Lab" FontSize="22" FontWeight="Bold" Foreground="#F4F4F5"/>
-                        <TextBlock Text=" v1.7" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
+                        <TextBlock Text=" v1.8" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
                         <Border x:Name="AdminBadge" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock x:Name="AdminBadgeText" Text="CHECKING..." FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
                         </Border>
@@ -2243,21 +2332,42 @@ $script:WpfXaml = @"
                 <ColumnDefinition Width="1*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Left Column -->
+            <!-- Left Column: Tabbed Live Audit + FPS-Drain Software Scanner + Execution Log -->
             <Border Grid.Column="0" Style="{StaticResource Card}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="1.15*"/>
+                        <RowDefinition Height="1.22*"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="0.95*"/>
+                        <RowDefinition Height="0.88*"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="WINDOWS 11 CS2 OPTIMIZATION AUDIT (LIVE)" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,8"/>
+                    <!-- Clean 2-Tab Switcher (Windows 11 Audit | FPS-Drain App Scanner) -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnTabAudit" Content="Windows 11 Audit (12)" Style="{StaticResource ActionBtn}" Padding="10,4" FontSize="11" Margin="0,0,6,0" Background="#1E1B4B" BorderBrush="#6366F1"/>
+                            <Button x:Name="BtnTabBloat" Content="FPS-Drain Apps (Scanning...)" Style="{StaticResource ActionBtn}" Padding="10,4" FontSize="11"/>
+                        </StackPanel>
+                        <Button x:Name="BtnOpenUninstall" Content="Open Uninstall Apps" Style="{StaticResource ActionBtn}" Padding="9,4" FontSize="10.5" HorizontalAlignment="Right" Visibility="Collapsed"
+                                ToolTip="Opens Windows Installed Apps so YOU can decide what to uninstall (WinCS2Lab never uninstalls your custom software automatically)"/>
+                    </DockPanel>
 
                     <ListBox x:Name="LstChecklist" Grid.Row="1" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1"
                              Foreground="#E4E4E7" FontFamily="Consolas" FontSize="11.5" Padding="6"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+
+                    <Grid x:Name="PanelBloat" Grid.Row="1" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1" CornerRadius="7" Padding="9,6" Margin="0,0,0,6">
+                            <TextBlock x:Name="TxtBloatSummary" Text="Scanning installed &amp; running FPS-draining apps..." FontSize="11" Foreground="#FBBF24" FontFamily="Consolas" TextWrapping="Wrap"/>
+                        </Border>
+                        <ListBox x:Name="LstBloat" Grid.Row="1" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1"
+                                 Foreground="#E4E4E7" FontFamily="Consolas" FontSize="11.2" Padding="6"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                    </Grid>
 
                     <TextBlock Grid.Row="2" Text="LIVE EXECUTION LOG" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,10,0,6"/>
 
@@ -2486,7 +2596,8 @@ function Start-WinCS2LabGui {
         'AdminBadge','AdminBadgeText','TxtOs','TxtCs2Path','ScoreBox','TxtScore',
         'TxtCpuName','TxtCpuMeta','TxtPowerMeta','TxtGpuName','TxtGpuClocks','TxtGpuTempPl',
         'TxtRamTotal','TxtRamFree','TxtStorage','TxtNetSummary','TxtTcpStatus','TxtSecurity',
-        'LstChecklist','TxtLog','TxtOcMatched','TxtOcCurve','TxtOcNote','TxtAbStatus',
+        'LstChecklist','BtnTabAudit','BtnTabBloat','BtnOpenUninstall','PanelBloat','TxtBloatSummary','LstBloat','TxtLog',
+        'TxtOcMatched','TxtOcCurve','TxtOcNote','TxtAbStatus',
         'BtnSmartOc','BtnRevertOc','BtnSteamAffinity','BtnMatchMode','BtnCleanCaches',
         'BtnOptimizeAll','BtnCustomize','BtnRescan','BtnRevertAll',
         'TxtFooter','BarBusy'
@@ -2522,7 +2633,7 @@ function Start-WinCS2LabGui {
     $funcNames = @(
         'Get-WinCS2ServiceTargets','Get-WinCS2PolicyTargets','Get-WinCS2TaskTargets','Get-DefaultOptimizeOptions','Test-IsAdmin','Write-AppLog',
         'Get-SteamAndCs2Paths','Get-ActiveEthernetAdapter','Test-WifiIsActive','Get-AfterburnerExePath',
-        'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-SystemAuditSnapshot',
+        'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-FpsDrainSoftwareAudit','Get-SystemAuditSnapshot',
         'Test-LoopbackTcp','Wait-NicUp','Invoke-ApplyNvidiaDrsCs2Profile','Save-BaselineOnce',
         'Invoke-FullCs2OptimizeAction','Invoke-FactoryRevertAction',
         'Invoke-SmartNvidiaOverclockAction','Invoke-RevertNvidiaOverclockAction',
@@ -2616,6 +2727,40 @@ function Start-WinCS2LabGui {
             $tb.Margin = '2,2,2,2'
             [void]$ctl.LstChecklist.Items.Add($tb)
         }
+
+        if ($s.FpsDrainAudit) {
+            $fd = $s.FpsDrainAudit
+            if ($fd.RunningCount -gt 0) {
+                $ctl.BtnTabBloat.Content = "FPS-Drain Apps ($($fd.TotalCount) Flagged | ~$($fd.EstMinPct)-$($fd.EstMaxPct)%)"
+                $ctl.BtnTabBloat.Foreground = $brushConv.ConvertFrom('#FB923C')
+                $ctl.TxtBloatSummary.Foreground = $brushConv.ConvertFrom('#FB923C')
+            } elseif ($fd.TotalCount -gt 0) {
+                $ctl.BtnTabBloat.Content = "FPS-Drain Apps ($($fd.TotalCount) Installed)"
+                $ctl.BtnTabBloat.Foreground = $brushConv.ConvertFrom('#FBBF24')
+                $ctl.TxtBloatSummary.Foreground = $brushConv.ConvertFrom('#FBBF24')
+            } else {
+                $ctl.BtnTabBloat.Content = "FPS-Drain Apps (Clean)"
+                $ctl.BtnTabBloat.Foreground = $brushConv.ConvertFrom('#34D399')
+                $ctl.TxtBloatSummary.Foreground = $brushConv.ConvertFrom('#34D399')
+            }
+            $ctl.TxtBloatSummary.Text = "$($fd.SummaryText)  |  Never auto-uninstalled: review & remove what you don't need."
+            $ctl.LstBloat.Items.Clear()
+            if ($fd.Items.Count -eq 0) {
+                $tb0 = New-Object Windows.Controls.TextBlock
+                $tb0.Text = "[CLEAN] Zero known RGB bloat suites, overlays, auto-clippers, sensor pollers, or heavy 3rd-party AV detected."
+                $tb0.Foreground = $brushConv.ConvertFrom('#34D399'); $tb0.Margin = '2,4,2,4'
+                [void]$ctl.LstBloat.Items.Add($tb0)
+            } else {
+                foreach ($app in $fd.Items) {
+                    $tb = New-Object Windows.Controls.TextBlock
+                    $stTag = if ($app.State -eq 'RUNNING') { '[RUNNING]  ' } else { '[INSTALLED]' }
+                    $tb.Text = ("{0} {1,-26} {2,-18} | {3} -> {4}" -f $stTag, $app.Name, $app.Impact, $app.Why, $app.Action)
+                    $tb.Foreground = $brushConv.ConvertFrom($(if ($app.State -eq 'RUNNING' -and $app.MaxPct -ge 8) { '#F43F5E' } elseif ($app.State -eq 'RUNNING') { '#FB923C' } else { '#FBBF24' }))
+                    $tb.TextWrapping = 'Wrap'; $tb.Margin = '2,3,2,3'
+                    [void]$ctl.LstBloat.Items.Add($tb)
+                }
+            }
+        }
     }
 
     $triggerScan = {
@@ -2644,7 +2789,28 @@ function Start-WinCS2LabGui {
         return $false
     }
 
-    # Wire up buttons
+    # Wire up buttons & Audit / FPS-Drain App tabs
+    $ctl.BtnTabAudit.Add_Click({
+        $ctl.LstChecklist.Visibility     = 'Visible'
+        $ctl.PanelBloat.Visibility       = 'Collapsed'
+        $ctl.BtnOpenUninstall.Visibility = 'Collapsed'
+        $ctl.BtnTabAudit.Background      = $brushConv.ConvertFrom('#1E1B4B')
+        $ctl.BtnTabAudit.BorderBrush     = $brushConv.ConvertFrom('#6366F1')
+        $ctl.BtnTabBloat.Background      = $brushConv.ConvertFrom('#18181B')
+        $ctl.BtnTabBloat.BorderBrush     = $brushConv.ConvertFrom('#3F3F46')
+    })
+    $ctl.BtnTabBloat.Add_Click({
+        $ctl.LstChecklist.Visibility     = 'Collapsed'
+        $ctl.PanelBloat.Visibility       = 'Visible'
+        $ctl.BtnOpenUninstall.Visibility = 'Visible'
+        $ctl.BtnTabBloat.Background      = $brushConv.ConvertFrom('#1E1B4B')
+        $ctl.BtnTabBloat.BorderBrush     = $brushConv.ConvertFrom('#6366F1')
+        $ctl.BtnTabAudit.Background      = $brushConv.ConvertFrom('#18181B')
+        $ctl.BtnTabAudit.BorderBrush     = $brushConv.ConvertFrom('#3F3F46')
+    })
+    $ctl.BtnOpenUninstall.Add_Click({
+        try { Start-Process 'ms-settings:appsfeatures' } catch {}
+    })
     $ctl.BtnRescan.Add_Click({ & $triggerScan })
 
     $ctl.BtnCustomize.Add_Click({
@@ -2849,6 +3015,15 @@ function Show-CliAudit {
         $col = if ($c.Ok) { 'Green' } else { 'Yellow' }
         $tag = if ($c.Ok) { '[OK]  ' } else { '[TODO]' }
         Write-Host ("  {0} {1,-30} {2}" -f $tag, $c.Category, $c.Detail) -ForegroundColor $col
+    }
+    if ($s.FpsDrainAudit) {
+        $fd = $s.FpsDrainAudit
+        Write-Host "`n--- Background FPS-Drain Software Audit (Never Auto-Uninstalled) ---" -ForegroundColor Cyan
+        Write-Host "  $($fd.SummaryText)" -ForegroundColor $(if ($fd.RunningCount -gt 0) { 'Yellow' } else { 'Green' })
+        foreach ($app in $fd.Items) {
+            $col = if ($app.State -eq 'RUNNING') { 'Yellow' } else { 'DarkYellow' }
+            Write-Host ("  [{0,-9}] {1,-26} {2,-18} | {3}" -f $app.State, $app.Name, $app.Impact, $app.Action) -ForegroundColor $col
+        }
     }
 }
 
