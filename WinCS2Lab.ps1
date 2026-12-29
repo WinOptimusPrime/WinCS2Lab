@@ -981,13 +981,24 @@ function Get-Cs2VideoAdvisory([string]$SteamDir, [int]$Cores = 0, [int]$Threads 
             $hasLowLat = ($raw -match '"setting\.r_low_latency"\s+"(\d+)"')
             $lowLatVal = if ($hasLowLat) { [int]$Matches[1] } else { -1 }
 
-            $sid = Split-Path (Split-Path (Split-Path (Split-Path $vidFile.FullName -Parent) -Parent) -Parent) -Leaf
-            $lcPath = Join-Path (Join-Path $ud $sid) 'config\localconfig.vdf'
+            $sid = if ($vidFile.FullName -match '\\userdata\\(\d+)\\730\\') { $Matches[1] } else { '' }
+            $lcPath = if ($sid) { Join-Path (Join-Path $ud $sid) 'config\localconfig.vdf' } else { '' }
             $hasNoRefOpt = $false
-            if (Test-Path $lcPath) {
-                $lcRaw = Get-Content -Path $lcPath -Raw -ErrorAction SilentlyContinue
-                $m730 = [regex]::Match($lcRaw, '(?s)"730"\s*\{.{0,2000}?"LaunchOptions"\s*"([^"]*)"')
-                if ($m730.Success -and ($m730.Groups[1].Value -match '(^|\s)-noreflex(\s|$)')) { $hasNoRefOpt = $true }
+            if ($lcPath -and (Test-Path $lcPath)) {
+                $lcRaw = [System.IO.File]::ReadAllText($lcPath, [System.Text.UTF8Encoding]::new($false))
+                $mStart = [regex]::Match($lcRaw, '"730"\s*\{')
+                if ($mStart.Success) {
+                    $depth = 0; $bStart = $mStart.Index + $mStart.Length - 1; $bEnd = -1
+                    for ($ci = $bStart; $ci -lt $lcRaw.Length; $ci++) {
+                        $ch = $lcRaw[$ci]
+                        if ($ch -eq '{') { $depth++ }
+                        elseif ($ch -eq '}') { $depth--; if ($depth -eq 0) { $bEnd = $ci; break } }
+                    }
+                    if ($bEnd -gt $bStart) {
+                        $blk730 = $lcRaw.Substring($bStart, $bEnd - $bStart + 1)
+                        if ($blk730 -match '"LaunchOptions"\s*"([^"]*)"' -and ($Matches[1] -match '(^|\s)-noreflex(\s|$)')) { $hasNoRefOpt = $true }
+                    }
+                }
             }
 
             if ($is8C16T -and $isProRes) {
@@ -1033,7 +1044,7 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [int]$Cores, [int]$Thr
 
     foreach ($vf in $vidFiles) {
         try {
-            $steamId = Split-Path (Split-Path (Split-Path (Split-Path $vf.FullName -Parent) -Parent) -Parent) -Leaf
+            $steamId = if ($vf.FullName -match '\\userdata\\(\d+)\\730\\') { $Matches[1] } else { 'default' }
             $idBakDir = Join-Path $bakRoot $steamId
             if (-not (Test-Path $idBakDir)) { New-Item -Path $idBakDir -ItemType Directory -Force | Out-Null }
             $vfBak = Join-Path $idBakDir 'cs2_video.txt'
@@ -1077,29 +1088,36 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [int]$Cores, [int]$Thr
             [System.IO.File]::WriteAllText($vf.FullName, $newRaw, [System.Text.UTF8Encoding]::new($false))
             $updated++
 
-            # Hardware-aware -noreflex launch option in localconfig.vdf (8C/16T+ @ <=1280x960; preserves existing options!)
+            # Hardware-aware -noreflex launch option in localconfig.vdf (balanced brace parser for 730 block; preserves existing options!)
             $lcPath = Join-Path (Join-Path $ud $steamId) 'config\localconfig.vdf'
             if ($IsNvidia -and (Test-Path $lcPath)) {
                 $lcBak = Join-Path $idBakDir 'localconfig.vdf'
                 if (-not (Test-Path $lcBak)) { Copy-Item -Path $lcPath -Destination $lcBak -Force -ErrorAction SilentlyContinue }
                 $lcRaw = [System.IO.File]::ReadAllText($lcPath, [System.Text.UTF8Encoding]::new($false))
-                $m730 = [regex]::Match($lcRaw, '(?s)("730"\s*\{)(.{0,2000}?)(\n\t+\})')
-                if ($m730.Success) {
-                    $blk = $m730.Groups[2].Value
-                    $mLo = [regex]::Match($blk, '("LaunchOptions"\s*")([^"]*)(")')
-                    if ($useNoReflex) {
+                $mStart = [regex]::Match($lcRaw, '"730"\s*\{')
+                if ($mStart.Success) {
+                    $depth = 0; $bStart = $mStart.Index + $mStart.Length - 1; $bEnd = -1
+                    for ($ci = $bStart; $ci -lt $lcRaw.Length; $ci++) {
+                        $ch = $lcRaw[$ci]
+                        if ($ch -eq '{') { $depth++ }
+                        elseif ($ch -eq '}') { $depth--; if ($depth -eq 0) { $bEnd = $ci; break } }
+                    }
+                    if ($bEnd -gt $bStart -and $useNoReflex) {
+                        $blk = $lcRaw.Substring($bStart, $bEnd - $bStart + 1)
+                        $mLo = [regex]::Match($blk, '("LaunchOptions"\s*")([^"]*)(")')
                         if ($mLo.Success) {
                             $curLo = $mLo.Groups[2].Value.Trim()
                             if ($curLo -notmatch '(^|\s)-noreflex(\s|$)') {
                                 $newLo = if ($curLo) { "$curLo -noreflex" } else { '-noreflex' }
                                 $newBlk = $blk.Substring(0, $mLo.Index) + $mLo.Groups[1].Value + $newLo + $mLo.Groups[3].Value + $blk.Substring($mLo.Index + $mLo.Length)
-                                $lcRaw = $lcRaw.Substring(0, $m730.Groups[2].Index) + $newBlk + $lcRaw.Substring($m730.Groups[2].Index + $m730.Groups[2].Length)
+                                $lcRaw = $lcRaw.Substring(0, $bStart) + $newBlk + $lcRaw.Substring($bEnd + 1)
                                 [System.IO.File]::WriteAllText($lcPath, $lcRaw, [System.Text.UTF8Encoding]::new($false))
                             }
                         } else {
-                            $ins = "`r`n`t`t`t`t`t`t`"LaunchOptions`"`t`t`"-noreflex`""
-                            $newBlk = $blk + $ins
-                            $lcRaw = $lcRaw.Substring(0, $m730.Groups[2].Index) + $newBlk + $lcRaw.Substring($m730.Groups[2].Index + $m730.Groups[2].Length)
+                            $ins = "`t`t`t`t`t`t`"LaunchOptions`"`t`t`"-noreflex`"`r`n"
+                            $insertAt = $blk.LastIndexOf('}')
+                            $newBlk = $blk.Substring(0, $insertAt) + $ins + $blk.Substring($insertAt)
+                            $lcRaw = $lcRaw.Substring(0, $bStart) + $newBlk + $lcRaw.Substring($bEnd + 1)
                             [System.IO.File]::WriteAllText($lcPath, $lcRaw, [System.Text.UTF8Encoding]::new($false))
                         }
                     }
@@ -1566,7 +1584,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         if (Test-Path $udDir) {
             if (-not (Test-Path $cfgBakRoot)) { New-Item -Path $cfgBakRoot -ItemType Directory -Force | Out-Null }
             foreach ($vf in @(Get-ChildItem -Path $udDir -Filter 'cs2_video.txt' -Recurse -Depth 4 -ErrorAction SilentlyContinue)) {
-                $sid = Split-Path (Split-Path (Split-Path (Split-Path $vf.FullName -Parent) -Parent) -Parent) -Leaf
+                $sid = if ($vf.FullName -match '\\userdata\\(\d+)\\730\\') { $Matches[1] } else { 'default' }
                 $sDir = Join-Path $cfgBakRoot $sid
                 if (-not (Test-Path $sDir)) { New-Item -Path $sDir -ItemType Directory -Force | Out-Null }
                 $vfDst = Join-Path $sDir 'cs2_video.txt'
