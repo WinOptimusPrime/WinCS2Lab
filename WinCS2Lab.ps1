@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    WinCS2Lab v1.8.0 - Windows 11 CS2 Enthusiast Fine-Tuning, FPS-Drain App Scanner, Debloat & Smart NVIDIA Auto-OC Suite
+    WinCS2Lab v1.9.0 - Windows 11 CS2 Enthusiast Fine-Tuning, Steam Optimization, Penalty Software Audit & Smart NVIDIA Auto-OC Suite
     Run directly from PowerShell (Administrator recommended):
         irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 
@@ -55,7 +55,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$script:Version    = '1.8.0'
+$script:Version    = '1.9.0'
 $script:DataDir    = Join-Path $env:USERPROFILE 'WinCS2Lab'
 $script:BackupPath = Join-Path $script:DataDir 'baseline_backup.json'
 $script:DrsBakDir  = Join-Path $script:DataDir 'nvidia_drs_backup'
@@ -528,8 +528,9 @@ function Get-NvidiaGpuInfo {
 }
 
 function Get-FpsDrainSoftwareAudit {
-    # Scans running processes & installed third-party bloat/RGB/overlay/AV suites and assigns honest estimated % FPS/P1 impact.
-    # NEVER uninstalls user software automatically - strictly informs the user so they can decide what to close or uninstall.
+    # Scans installed third-party FPS-penalty software (RGB suites, overlays, auto-clippers, 3rd-party AV, animated wallpapers & active sensor pollers)
+    # and assigns honest estimated % FPS/P1 impact. Only shows software actually installed on this PC.
+    # NEVER uninstalls user software automatically - strictly informs the user so they can decide what to remove.
     $runningProcs = @(Get-Process -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName -Unique)
     $installedNames = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
     foreach ($uKey in @(
@@ -544,11 +545,11 @@ function Get-FpsDrainSoftwareAudit {
 
     $catalog = @(
         @{ Name = 'Overwolf / Outplayed';         Cat = 'Overlay/Clipper'; Procs = @('Overwolf','OverwolfBrowser','OverwolfHelper','Outplayed'); InstRx = 'Overwolf|Outplayed'; MinP = 5; MaxP = 15; OnlyRun = $false; Why = 'Chromium overlay + API hook causes heavy 1% low stutters'; Act = 'Close before match or uninstall if unused' },
-        @{ Name = 'Medal.tv Clipper';             Cat = 'Overlay/Clipper'; Procs = @('Medal','MedalEncoder'); InstRx = '^Medal'; MinP = 4; MaxP = 12; OnlyRun = $false; Why = 'Continuous replay buffer + GPU encoder & disk writes'; Act = 'Exit Medal before competitive matches' },
-        @{ Name = 'OBS / Streamlabs';             Cat = 'Capture/Stream';  Procs = @('obs64','obs32','Streamlabs Desktop'); InstRx = 'OBS Studio|Streamlabs'; MinP = 5; MaxP = 15; OnlyRun = $true;  Why = 'Active screen/game capture & NVENC/CPU encoding load'; Act = 'Close when not actively streaming/recording' },
+        @{ Name = 'Medal.tv Clipper';             Cat = 'Overlay/Clipper'; Procs = @('Medal','MedalEncoder'); InstRx = '^Medal'; MinP = 4; MaxP = 12; OnlyRun = $false; Why = 'Continuous replay buffer + GPU encoder & disk writes'; Act = 'Exit Medal before matches or uninstall if unused' },
+        @{ Name = 'OBS / Streamlabs';             Cat = 'Capture/Stream';  Procs = @('obs64','obs32','Streamlabs Desktop'); InstRx = 'OBS Studio|Streamlabs'; MinP = 5; MaxP = 15; OnlyRun = $false; Why = 'Active capture & NVENC/CPU encoding when open'; Act = 'Keep closed when not actively streaming/recording' },
         @{ Name = 'SteelSeries GG / Moments';     Cat = 'Overlay/Clipper'; Procs = @('SteelSeriesGG','SteelSeriesGGClient','SteelSeriesMoments'); InstRx = 'SteelSeries GG'; MinP = 3; MaxP = 8; OnlyRun = $false; Why = 'Auto-clipping Moments & Sonar audio background overhead'; Act = 'Disable Moments auto-clip or close GG in-game' },
-        @{ Name = 'NVIDIA App / GFE Overlay';     Cat = 'Overlay/Clipper'; Procs = @('NVIDIA Share','NVIDIA Overlay','nvsphelper64'); InstRx = ''; MinP = 2; MaxP = 6; OnlyRun = $true;  Why = 'In-game overlay & Instant Replay hook into CS2 frame pipeline'; Act = 'Disable NVIDIA Overlay / Instant Replay for max P1' },
-        @{ Name = 'Discord (Overlay/HW Accel)';   Cat = 'Voice/Overlay';   Procs = @('Discord'); InstRx = ''; MinP = 2; MaxP = 7; OnlyRun = $true;  Why = 'Discord Overlay & HW Accel hurt P1 lows (voice-only minimized is ~1%)'; Act = 'Disable In-Game Overlay & Hardware Acceleration in Discord' },
+        @{ Name = 'Discord';                      Cat = 'Voice/Overlay';   Procs = @('Discord'); InstRx = '^Discord'; MinP = 2; MaxP = 7; OnlyRun = $false; Why = 'Discord Overlay & HW Accel hurt P1 lows (voice-only minimized is ~1%)'; Act = 'Disable Discord In-Game Overlay & Hardware Acceleration' },
+        @{ Name = 'NVIDIA App / GFE Overlay';     Cat = 'Overlay/Clipper'; Procs = @('NVIDIA Share','NVIDIA Overlay','nvsphelper64'); InstRx = 'GeForce Experience|NVIDIA App'; MinP = 2; MaxP = 6; OnlyRun = $false; Why = 'In-game overlay & Instant Replay hook into CS2 frame pipeline'; Act = 'Disable NVIDIA Overlay / Instant Replay for best 1% lows' },
         @{ Name = 'Razer Cortex';                 Cat = 'Game Booster';    Procs = @('RazerCortex','RazerCortexService'); InstRx = 'Razer Cortex'; MinP = 2; MaxP = 5; OnlyRun = $false; Why = 'Overlay & background booster hooks ironically add frametime jitter'; Act = 'Uninstall Razer Cortex (Windows Game Mode is cleaner)' },
         @{ Name = 'Insights / Powder Clipper';    Cat = 'Overlay/Clipper'; Procs = @('InsightsCapture','Powder'); InstRx = 'Insights Capture|Powder'; MinP = 4; MaxP = 10; OnlyRun = $false; Why = 'Background replay capture hooks GPU/disk continuously'; Act = 'Close or disable auto-recording during CS2' },
         @{ Name = 'ASUS Armoury Crate';           Cat = 'RGB/Mobo Bloat';  Procs = @('ArmouryCrate','ArmourySocketServer','AsusCertService','LightingService'); InstRx = 'Armoury Crate|AURA Service'; MinP = 3; MaxP = 8; OnlyRun = $false; Why = 'Notorious multi-service CPU & SMBus sensor polling drain'; Act = 'Use official ASUS Uninstall Tool if you do not need it' },
@@ -563,16 +564,15 @@ function Get-FpsDrainSoftwareAudit {
         @{ Name = 'HWiNFO64 / HWiNFO32';          Cat = 'Sensor Poller';   Procs = @('HWiNFO64','HWiNFO32'); InstRx = ''; MinP = 2; MaxP = 6; OnlyRun = $true;  Why = 'PCIe/SMBus sensor polling creates periodic 1% low spikes'; Act = 'Close during matches (use only when benchmarking)' },
         @{ Name = 'MSI Afterburner / RTSS';       Cat = 'Sensor/Overlay';  Procs = @('MSIAfterburner','RTSS'); InstRx = ''; MinP = 2; MaxP = 5; OnlyRun = $true;  Why = 'Active sensor polling & OSD hook add frametime spikes'; Act = 'Apply OC then close Afterburner/RTSS (driver holds OC)' },
         @{ Name = 'AIDA64 / OpenHWMonitor';       Cat = 'Sensor Poller';   Procs = @('aida64','OpenHardwareMonitor','LibreHardwareMonitor'); InstRx = ''; MinP = 2; MaxP = 5; OnlyRun = $true; Why = 'Continuous kernel/SMBus hardware sensor reads'; Act = 'Close before launching CS2' },
-        @{ Name = 'Wallpaper Engine / Lively';    Cat = 'Live Wallpaper';  Procs = @('wallpaper32','wallpaper64','Lively'); InstRx = 'Wallpaper Engine|Lively Wallpaper'; MinP = 1; MaxP = 10; OnlyRun = $true; Why = 'Up to 10% GPU/VRAM loss if not paused in borderless/fullscreen'; Act = 'Set to "Stop (free memory)" on fullscreen or close before match' },
-        @{ Name = 'Rainmeter';                    Cat = 'Desktop Widget';  Procs = @('Rainmeter'); InstRx = 'Rainmeter'; MinP = 1; MaxP = 3; OnlyRun = $true;  Why = 'Continuous desktop skin/CPU polling'; Act = 'Close before competitive matches' },
+        @{ Name = 'Wallpaper Engine / Lively';    Cat = 'Live Wallpaper';  Procs = @('wallpaper32','wallpaper64','Lively'); InstRx = 'Wallpaper Engine|Lively Wallpaper'; MinP = 1; MaxP = 10; OnlyRun = $false; Why = 'Up to 10% GPU/VRAM loss if not paused in borderless/fullscreen'; Act = 'Set to "Stop (free memory)" on fullscreen or uninstall' },
+        @{ Name = 'Rainmeter';                    Cat = 'Desktop Widget';  Procs = @('Rainmeter'); InstRx = 'Rainmeter'; MinP = 1; MaxP = 3; OnlyRun = $false; Why = 'Continuous desktop skin/CPU polling'; Act = 'Close before competitive matches or uninstall if unused' },
         @{ Name = 'Norton / McAfee Antivirus';    Cat = '3rd-Party AV';    Procs = @('NortonSecurity','nsWscSvc','McUICnt','mcshield','mfemms'); InstRx = 'Norton|McAfee'; MinP = 3; MaxP = 10; OnlyRun = $false; Why = 'Heavy real-time file/network hooks & background scans'; Act = 'Consider uninstalling (built-in Windows Defender is lighter)' },
         @{ Name = 'Avast / AVG Antivirus';        Cat = '3rd-Party AV';    Procs = @('AvastUI','AvastSvc','AVGUI','AVGSvc'); InstRx = 'Avast|AVG AntiVirus'; MinP = 3; MaxP = 9; OnlyRun = $false; Why = 'Heavy real-time scanning & popups hurt 1% lows'; Act = 'Consider uninstalling (built-in Windows Defender is lighter)' },
-        @{ Name = 'Bitdefender / Kaspersky AV';   Cat = '3rd-Party AV';    Procs = @('bdagent','vsserv','avp','avpui'); InstRx = 'Bitdefender|Kaspersky'; MinP = 2; MaxP = 7; OnlyRun = $false; Why = 'Deep process/file hooking adds latency under load'; Act = 'Add CS2/FACEIT exclusions or switch to Windows Defender' },
-        @{ Name = 'Heavy Web Browsers Open';      Cat = 'Browser Tabs';    Procs = @('chrome','msedge','opera','brave','firefox'); InstRx = ''; MinP = 2; MaxP = 6; OnlyRun = $true;  Why = 'Hardware-accelerated video/tabs consume GPU & CPU cache'; Act = 'Click CS2 Match Mode or close browsers before queueing' }
+        @{ Name = 'Bitdefender / Kaspersky AV';   Cat = '3rd-Party AV';    Procs = @('bdagent','vsserv','avp','avpui'); InstRx = 'Bitdefender|Kaspersky'; MinP = 2; MaxP = 7; OnlyRun = $false; Why = 'Deep process/file hooking adds latency under load'; Act = 'Add CS2/FACEIT exclusions or switch to Windows Defender' }
     )
 
     $findings = New-Object System.Collections.Generic.List[object]
-    $runMin = 0; $runMax = 0; $runCount = 0; $instCount = 0
+    $totMin = 0; $totMax = 0; $runCount = 0; $instCount = 0
     foreach ($c in $catalog) {
         $isRun = $false
         foreach ($pn in $c.Procs) { if ($runningProcs -contains $pn) { $isRun = $true; break } }
@@ -582,7 +582,8 @@ function Get-FpsDrainSoftwareAudit {
         }
         if ($isRun -or $isInst) {
             $st = if ($isRun) { 'RUNNING' } else { 'INSTALLED' }
-            if ($isRun) { $runCount++; $runMin += $c.MinP; $runMax += $c.MaxP } else { $instCount++ }
+            if ($isRun) { $runCount++ } else { $instCount++ }
+            $totMin += $c.MinP; $totMax += $c.MaxP
             $findings.Add([PSCustomObject]@{
                 Name     = $c.Name
                 Category = $c.Cat
@@ -595,11 +596,10 @@ function Get-FpsDrainSoftwareAudit {
             })
         }
     }
-    # Cap cumulative active estimate realistically (software impacts overlap rather than stacking linearly to 100%)
-    $estMin = [int][Math]::Min(22, [Math]::Round($runMin * 0.75))
-    $estMax = [int][Math]::Min(35, [Math]::Round($runMax * 0.75))
-    if ($runCount -gt 0 -and $estMin -lt 1) { $estMin = 1 }
-    if ($runCount -gt 0 -and $estMax -lt $estMin) { $estMax = $estMin + 2 }
+    $estMin = [int][Math]::Min(22, [Math]::Round($totMin * 0.65))
+    $estMax = [int][Math]::Min(35, [Math]::Round($totMax * 0.65))
+    if ($findings.Count -gt 0 -and $estMin -lt 1) { $estMin = 1 }
+    if ($findings.Count -gt 0 -and $estMax -lt $estMin) { $estMax = $estMin + 2 }
 
     return [PSCustomObject]@{
         Items        = @($findings | Sort-Object @{ Expression = { if ($_.State -eq 'RUNNING') { 0 } else { 1 } } }, @{ Expression = { -$_.MaxPct } })
@@ -608,9 +608,8 @@ function Get-FpsDrainSoftwareAudit {
         InstCount    = $instCount
         EstMinPct    = $estMin
         EstMaxPct    = $estMax
-        SummaryText  = if ($runCount -gt 0) { "$runCount running ($instCount installed) | Est. active CS2 drain: ~${estMin}%-${estMax}% FPS/1% Lows" }
-                       elseif ($instCount -gt 0) { "0 running, $instCount bloat/RGB suite(s) installed (check startup & uninstall if unused)" }
-                       else { "Clean! 0 known FPS-draining overlays, RGB suites, or third-party AV detected." }
+        SummaryText  = if ($findings.Count -gt 0) { "$($findings.Count) installed penalty app(s) detected ($runCount running) | Est. potential CS2 drain: ~${estMin}%-${estMax}% FPS/P1" }
+                       else { "Clean! 0 installed FPS-penalty software detected." }
     }
 }
 
@@ -647,7 +646,9 @@ function Get-SystemAuditSnapshot {
     $dcPol   = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection' -ErrorAction SilentlyContinue
     $aiPol   = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' -ErrorAction SilentlyContinue
     $edgePol = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -ErrorAction SilentlyContinue
-    $polCleanOk = ($dcPol.AllowTelemetry -eq 0 -and $aiPol.AllowRecallEnablement -eq 0 -and $edgePol.StartupBoostEnabled -eq 0 -and $edgePol.BackgroundModeEnabled -eq 0)
+    $steamReg = Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue
+    $steamLowOk = if ($steamReg) { ($steamReg.GPUAccelWebViewsV3 -eq 0 -and $steamReg.SmoothScrollWebViews -eq 0) } else { $true }
+    $polCleanOk = ($dcPol.AllowTelemetry -eq 0 -and $aiPol.AllowRecallEnablement -eq 0 -and $edgePol.StartupBoostEnabled -eq 0 -and $edgePol.BackgroundModeEnabled -eq 0 -and $steamLowOk)
     $shellCleanOk = ($dshReg.AllowNewsAndInterests -eq 0 -and $expPol.DisableSearchBoxSuggestions -eq 1 -and $copPol.TurnOffWindowsCopilot -eq 1 -and $persReg.EnableTransparency -eq 0 -and $polCleanOk)
 
     $cpuName = if ($cpu) { $cpu.Name.Trim() } else { 'Unknown CPU' }
@@ -779,7 +780,7 @@ function Get-SystemAuditSnapshot {
         [PSCustomObject]@{ Category = 'USB Hubs & Peripheral Power';   Ok = ($usbStillOn -eq 0); Detail = "$($usbDevs.Count) devices checked, $usbStillOn still power-saving" },
         [PSCustomObject]@{ Category = 'Mouse Raw Input & StickyKeys';  Ok = ($mouseRawOk -and $stickyOff); Detail = "PointerAccelOff:$mouseRawOk | StickyKeysPopupOff:$stickyOff" },
         [PSCustomObject]@{ Category = 'Display MPO & DX Flip-Model';   Ok = ($mpoEnabled -and $flipModelOk -and $cs2GpuPrefOk); Detail = "MPO:$mpoEnabled | FlipModel:$flipModelOk | CS2 HighPerf:$cs2GpuPrefOk" },
-        [PSCustomObject]@{ Category = 'Game Mode, Privacy, AI & Edge'; Ok = ($gameModeOk -and $dvr.GameDVR_Enabled -ne 1 -and $shellCleanOk); Detail = "GameMode:$gameModeOk | DVR:$($dvr.GameDVR_Enabled) | Telemetry/AI/EdgeBg/Widgets Off:$shellCleanOk" },
+        [PSCustomObject]@{ Category = 'Game Mode, Privacy, AI & Steam'; Ok = ($gameModeOk -and $dvr.GameDVR_Enabled -ne 1 -and $shellCleanOk); Detail = "GameMode:$gameModeOk | DVR:$($dvr.GameDVR_Enabled) | Telemetry/AI/EdgeBg Off:$polCleanOk | SteamWebGpuOff:$steamLowOk" },
         [PSCustomObject]@{ Category = 'Kernel Timer, MMCSS & RAM';     Ok = $ramKernOk; Detail = "GlobalTimer:$($kernReg.GlobalTimerResolutionRequests) | PowerThrotOff:$($ptReg.PowerThrottlingOff) | DisablePagingExec:$($mmReg.DisablePagingExecutive)" },
         [PSCustomObject]@{ Category = 'HD Audio PCI MSI Mode';         Ok = $audioMsiOk; Detail = "$hdAudioMsi / $hdAudioTotal PCI Audio controllers using MSI" },
         [PSCustomObject]@{ Category = 'Background Services Trimmed';   Ok = ($svcOkCount -ge ($svcTargets.Count - 1)); Detail = "$svcOkCount / $($svcTargets.Count) safe non-essential services tuned" },
@@ -1144,6 +1145,16 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         $polBak += @{ Path = $pt.Path; Name = $pt.Name; Value = $curVal }
     }
 
+    $steamReg = Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue
+    $steamBak = if ($steamReg) {
+        @{
+            GPUAccelWebViewsV3    = $steamReg.GPUAccelWebViewsV3
+            H264HWAccel           = $steamReg.H264HWAccel
+            SmoothScrollWebViews  = $steamReg.SmoothScrollWebViews
+            OverlayScaleInterface = $steamReg.OverlayScaleInterface
+        }
+    } else { $null }
+
     $backup = [ordered]@{
         SavedAt                   = (Get-Date).ToString('o')
         PreviousPowerPlanGuid     = $activeGuid
@@ -1153,6 +1164,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         UsbPower                  = $usbBak
         HdAudioMsi                = $msiBak
         PolicySnapshot            = $polBak
+        SteamSettings             = $steamBak
         AddedDefenderPaths        = @()
         AddedDefenderProcesses    = @()
         UserSettings              = @{
@@ -1238,6 +1250,7 @@ function Get-DefaultOptimizeOptions {
         NetworkBbr2      = $true
         CloudflareDns    = $true
         Core0Shortcut    = $true
+        LockLink1Gbps    = $false
     }
 }
 
@@ -1414,7 +1427,16 @@ function Invoke-FullCs2OptimizeAction {
             Set-ItemProperty -Path $pt.Path -Name $pt.Name -Value ([int]$pt.Val) -Type DWord -Force -ErrorAction SilentlyContinue
             $polApplied++
         }
-        Write-AppLog "[OK] Clean Shell, Telemetry, AI/Recall & Edge Background Boost applied ($polApplied policies; Clipboard/Edge Passwords preserved)." $LogQueue
+        # Steam Client Low-Overhead Optimization (stops steamwebhelper.exe from stealing GPU/DWM cycles while keeping Shift+Tab & invites intact)
+        $steamRegPath = 'HKCU:\Software\Valve\Steam'
+        if (Test-Path $steamRegPath) {
+            Set-ItemProperty -Path $steamRegPath -Name 'GPUAccelWebViewsV3'    -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path $steamRegPath -Name 'H264HWAccel'           -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path $steamRegPath -Name 'SmoothScrollWebViews'  -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path $steamRegPath -Name 'OverlayScaleInterface' -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue
+            Write-AppLog "[OK] Steam Client tuned (GPUAccelWebViewsV3=0, H264HWAccel=0, SmoothScrollWebViews=0 - restart Steam to apply)." $LogQueue
+        }
+        Write-AppLog "[OK] Clean Shell, Telemetry, AI/Recall, Edge Bg Boost & Steam low-overhead applied ($polApplied policies; Clipboard/Edge Passwords preserved)." $LogQueue
     } else {
         Write-AppLog "[SKIP] Clean Windows 11 Shell (unchecked)." $LogQueue
     }
@@ -1568,10 +1590,11 @@ function Invoke-FullCs2OptimizeAction {
     }
     $bJson | ConvertTo-Json -Depth 6 | Set-Content -Path $bakPath -Encoding UTF8
 
-    # 6. Low-Jitter Ethernet + OS UDP/AFD + Safe Windows 11 BBRv2 + Cloudflare DNS
-    if ($opt.NetworkBbr2 -or $opt.CloudflareDns) {
+    # 6. Low-Jitter Ethernet + OS UDP/AFD + Safe Windows 11 BBRv2 + Cloudflare DNS + Optional 1.0 Gbps BNG-Bypass
+    if ($opt.NetworkBbr2 -or $opt.CloudflareDns -or $opt.LockLink1Gbps) {
         Write-AppLog "--- [6/6] Low-Jitter Ethernet, Cloudflare DNS & Safe BBRv2 ---" $LogQueue
         $nic = $snap.Nic
+        $nicNeedsRestart = $false
         if ($opt.NetworkBbr2) {
             netsh int tcp set global rss=enabled 2>$null | Out-Null
             netsh int udp set global uro=disabled 2>$null | Out-Null
@@ -1682,11 +1705,8 @@ function Invoke-FullCs2OptimizeAction {
                         Set-ItemProperty -Path $nbIf -Name 'NetbiosOptions' -Value 2 -Type DWord -Force -ErrorAction SilentlyContinue
                     }
                 }
-                if ($nicChanged -gt 0) {
-                    Restart-NetAdapter -Name $nic.Name -ErrorAction SilentlyContinue
-                    $null = Wait-NicUp -NicName $nic.Name
-                }
-                Write-AppLog "[OK] Tuned Ethernet NIC '$($nic.Name)' ($nicChanged properties/bindings updated)." $LogQueue
+                if ($nicChanged -gt 0) { $nicNeedsRestart = $true }
+                Write-AppLog "[OK] Tuned Ethernet NIC '$($nic.Name)' ($nicChanged properties/bindings + MSI-X High Priority)." $LogQueue
             } else {
                 Write-AppLog "[INFO] No wired Ethernet NIC active - skipped Ethernet hardware properties." $LogQueue
             }
@@ -1715,6 +1735,39 @@ function Invoke-FullCs2OptimizeAction {
             } else {
                 Write-AppLog "[OK] Safe BBRv2 + Kernel Pacing=always active - all 6 IPv4/IPv6 loopback tests PASSED (Steam/localhost protected)." $LogQueue
             }
+        }
+        # Optional (opt-in only, unchecked by default): Negotiate 1.0 Gbps Full Duplex on 2.5GbE+ NICs
+        # Specifically for ~1 Gbps over-provisioned fiber plans where >1G bursts trigger ISP BNG download bufferbloat
+        if ($opt.LockLink1Gbps -and $nic) {
+            $sdProp = Get-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword '*SpeedDuplex' -ErrorAction SilentlyContinue
+            if ($sdProp -and $sdProp.ValidDisplayValues -and $sdProp.ValidRegistryValues) {
+                $isAbove1G = ($nic.LinkSpeed -match '2\.5\s*Gbps|5\s*Gbps|10\s*Gbps')
+                $already1G = ($sdProp.DisplayValue -match '1\.0\s*Gbps\s*Full|1000\s*Mbps\s*Full')
+                if ($already1G) {
+                    Write-AppLog "[INFO] '$($nic.Name)' is already negotiated at 1.0 Gbps Full Duplex." $LogQueue
+                } elseif (-not $isAbove1G) {
+                    Write-AppLog "[INFO] '$($nic.Name)' link is $($nic.LinkSpeed) (<=1 Gbps) - 1.0 Gbps ISP-BNG link lock not needed." $LogQueue
+                } else {
+                    $target1G = $null
+                    for ($si = 0; $si -lt $sdProp.ValidDisplayValues.Count; $si++) {
+                        if ($sdProp.ValidDisplayValues[$si] -match '1\.0\s*Gbps\s*Full|1000\s*Mbps\s*Full') {
+                            $target1G = $sdProp.ValidRegistryValues[$si]
+                            break
+                        }
+                    }
+                    if ($null -ne $target1G) {
+                        Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword '*SpeedDuplex' -RegistryValue $target1G -NoRestart -ErrorAction SilentlyContinue
+                        $nicNeedsRestart = $true
+                        Write-AppLog "[OK] Set '$($nic.Name)' to 1.0 Gbps Full Duplex (keeps ingress below ~1 Gbps ISP BNG policer to reduce loaded bufferbloat)." $LogQueue
+                    } else {
+                        Write-AppLog "[INFO] Adapter driver does not expose a 1.0 Gbps Full Duplex *SpeedDuplex entry." $LogQueue
+                    }
+                }
+            }
+        }
+        if ($nicNeedsRestart -and $nic) {
+            Restart-NetAdapter -Name $nic.Name -ErrorAction SilentlyContinue
+            $null = Wait-NicUp -NicName $nic.Name
         }
         if ($opt.CloudflareDns -and $nic) {
             Set-DnsClientServerAddress -InterfaceAlias $nic.Name -ServerAddresses ('1.1.1.1', '1.0.0.1', '2606:4700:4700::1111', '2606:4700:4700::1001') -ErrorAction SilentlyContinue
@@ -1878,11 +1931,17 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
         & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastSendDatagramThreshold' $ks.AfdFastSend
         & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastCopyReceiveThreshold' $ks.AfdFastCopy
     }
-    # 8b. Restore Telemetry, AI/Recall, Search, GameDVR & Edge Background Policies
+    # 8b. Restore Telemetry, AI/Recall, Search, GameDVR, Edge Background Policies & Steam WebView Settings
     if ($bak.PolicySnapshot) {
         foreach ($pt in $bak.PolicySnapshot) {
             & $restoreDwSafe $pt.Path $pt.Name $pt.Value
         }
+    }
+    if ($bak.SteamSettings -and (Test-Path 'HKCU:\Software\Valve\Steam')) {
+        & $restoreDwSafe 'HKCU:\Software\Valve\Steam' 'GPUAccelWebViewsV3'    $bak.SteamSettings.GPUAccelWebViewsV3
+        & $restoreDwSafe 'HKCU:\Software\Valve\Steam' 'H264HWAccel'           $bak.SteamSettings.H264HWAccel
+        & $restoreDwSafe 'HKCU:\Software\Valve\Steam' 'SmoothScrollWebViews'  $bak.SteamSettings.SmoothScrollWebViews
+        & $restoreDwSafe 'HKCU:\Software\Valve\Steam' 'OverlayScaleInterface' $bak.SteamSettings.OverlayScaleInterface
     }
     try { Enable-MMAgent -MemoryCompression -ErrorAction SilentlyContinue } catch {}
 
@@ -2253,7 +2312,7 @@ function Invoke-CleanCachesAction([object]$LogQueue = $null) {
 $script:WpfXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinCS2Lab v1.8 - Windows 11 CS2 Fine-Tuning, FPS-Drain App Scanner &amp; Smart NVIDIA Auto-OC"
+        Title="WinCS2Lab v1.9 - Windows 11 CS2 Fine-Tuning, Steam Tuning, Penalty Software &amp; Smart NVIDIA Auto-OC"
         Width="1220" Height="820" MinWidth="1040" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         Background="#09090B" Foreground="#F4F4F5" FontFamily="Segoe UI">
@@ -2328,7 +2387,7 @@ $script:WpfXaml = @"
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="WinCS2Lab" FontSize="22" FontWeight="Bold" Foreground="#F4F4F5"/>
-                        <TextBlock Text=" v1.8" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
+                        <TextBlock Text=" v1.9" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
                         <Border x:Name="AdminBadge" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock x:Name="AdminBadgeText" Text="CHECKING..." FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
                         </Border>
@@ -2426,11 +2485,11 @@ $script:WpfXaml = @"
                         <RowDefinition Height="0.88*"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Clean 2-Tab Switcher (Windows 11 Audit | FPS-Drain App Scanner) -->
+                    <!-- Clean 2-Tab Switcher (Windows 11 Audit | Penalty Software - only shown when installed!) -->
                     <DockPanel Grid.Row="0" Margin="0,0,0,8">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="BtnTabAudit" Content="Windows 11 Audit (12)" Style="{StaticResource ActionBtn}" Padding="10,4" FontSize="11" Margin="0,0,6,0" Background="#1E1B4B" BorderBrush="#6366F1"/>
-                            <Button x:Name="BtnTabBloat" Content="FPS-Drain Apps (Scanning...)" Style="{StaticResource ActionBtn}" Padding="10,4" FontSize="11"/>
+                            <Button x:Name="BtnTabBloat" Content="Penalty Software" Style="{StaticResource ActionBtn}" Padding="10,4" FontSize="11" Visibility="Collapsed"/>
                         </StackPanel>
                         <Button x:Name="BtnOpenUninstall" Content="Open Uninstall Apps" Style="{StaticResource ActionBtn}" Padding="9,4" FontSize="10.5" HorizontalAlignment="Right" Visibility="Collapsed"
                                 ToolTip="Opens Windows Installed Apps so YOU can decide what to uninstall (WinCS2Lab never uninstalls your custom software automatically)"/>
@@ -2532,8 +2591,8 @@ $script:WpfXaml = @"
             <DockPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                     <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2" Style="{StaticResource HeroBtn}" Margin="0,0,10,0"/>
-                    <Button x:Name="BtnCustomize" Content="Customize (11/11)" Style="{StaticResource ActionBtn}" Margin="0,0,12,0"
-                            ToolTip="All 11 proven modules are enabled by default. Open to uncheck anything you do not want applied."/>
+                    <Button x:Name="BtnCustomize" Content="Customize (11/12)" Style="{StaticResource ActionBtn}" Margin="0,0,12,0"
+                            ToolTip="All 11 default modules are enabled; 1 optional ISP-specific module (1.0 Gbps link lock) is unchecked by default."/>
                     <TextBlock Text="Auto-backups first | 100% Reversible | Audio &amp; Anti-Cheat Untouched" Foreground="#71717A" FontSize="11.5" VerticalAlignment="Center"/>
                 </StackPanel>
 
@@ -2607,7 +2666,7 @@ $script:CustomizeXaml = @"
 
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
             <TextBlock Text="Customize 1-Click Optimize Modules" FontSize="17" FontWeight="Bold" Foreground="#F4F4F5"/>
-            <TextBlock Text="All 11 proven improvements are checked by default. Uncheck anything you prefer to skip." FontSize="12" Foreground="#A1A1AA" Margin="0,3,0,0"/>
+            <TextBlock Text="11 universal improvements are checked by default; 1 ISP-specific option (1.0 Gbps link lock) is opt-in only." FontSize="12" Foreground="#A1A1AA" Margin="0,3,0,0"/>
         </StackPanel>
 
         <Border Grid.Row="1" Background="#111114" BorderBrush="#27272A" BorderThickness="1" CornerRadius="10" Padding="14,12">
@@ -2622,8 +2681,8 @@ $script:CustomizeXaml = @"
                     <CheckBox x:Name="OptDisplayAndGame" Content="Display MPO, DirectX Flip-Model &amp; Game Mode" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Keeps MPO ON, removes DISABLEDXMAXIMIZEDWINDOWEDMODE, enables Flip-Model, CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptCleanShell" Content="Clean Windows 11 Shell, Footprint Debloat, Telemetry, AI &amp; Edge Bg Killer" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Disables UWP Background Apps, Startup Delay, Explorer Preloading, Fast Startup, Storage Sense, Telemetry, Windows/Notepad/Paint AI &amp; Recall, Edge Startup/Bg Mode, Suggestions, Lockscreen Tips &amp; GameDVR policy (keeps Clipboard &amp; Edge Passwords)." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptCleanShell" Content="Clean Windows 11 Shell, Steam WebView Tuning, Telemetry, AI &amp; Edge Bg Killer" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Disables Steam WebView GPU Accel/H264/SmoothScroll, UWP Background Apps, Startup Delay, Explorer Preloading, Fast Startup, Storage Sense, Telemetry, Windows/Notepad/Paint AI &amp; Recall, Edge Startup/Bg Mode &amp; Suggestions (keeps Shift+Tab, Clipboard &amp; Edge Passwords)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptSafeDebloat" Content="Safe Bloatware &amp; Windows Recall Cleanup" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Removes 21 safe consumer bloat apps (Bing/Copilot/GameAssist/Clipchamp/Solitaire/Cortana/OfficeHub/PowerAutomate/ToDo/QuickAssist/Recall; keeps Store, Xbox, OneDrive, Outlook &amp; Photos safe)." Style="{StaticResource OptSub}"/>
@@ -2644,14 +2703,17 @@ $script:CustomizeXaml = @"
                     <TextBlock Text="Fast low-latency DNS on Ethernet (uncheck if you use Pi-hole, NextDNS, or custom DNS)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptCore0Shortcut" Content="Create Desktop Shortcut: Launch Steam (No Core 0 - Optional)" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Saves Launch_Steam_CS2_NoCore0.bat on Desktop excluding CPU 0 &amp; 1 (PC-dependent - benchmark 1% lows on your specific CPU)." Style="{StaticResource OptSub}" Margin="22,0,0,2"/>
+                    <TextBlock Text="Saves Launch_Steam_CS2_NoCore0.bat on Desktop excluding CPU 0 &amp; 1 (PC-dependent - benchmark 1% lows on your specific CPU)." Style="{StaticResource OptSub}"/>
+
+                    <CheckBox x:Name="OptLockLink1Gbps" Content="[Opt-In] Negotiate 1.0 Gbps Full Duplex (2.5GbE+ NIC on ~1 Gbps Fiber Only)" Style="{StaticResource OptChk}" Foreground="#FBBF24"/>
+                    <TextBlock Text="Unchecked by default. Only for 2.5GbE+ NICs on ~1 Gbps over-provisioned ISP plans where &gt;1G bursts hit the ISP BNG policer (+20-35 ms loaded download bufferbloat). Zero effect on unloaded ping; leave OFF if you have &gt;1 Gbps internet or an SQM/CAKE router." Style="{StaticResource OptSub}" Margin="22,0,0,2"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>
 
         <DockPanel Grid.Row="2" Margin="0,12,0,0">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                <Button x:Name="BtnSelectAll" Content="Select All" Style="{StaticResource ModalBtn}" Margin="0,0,8,0"/>
+                <Button x:Name="BtnSelectAll" Content="Recommended Defaults" Style="{StaticResource ModalBtn}" Margin="0,0,8,0"/>
                 <Button x:Name="BtnFpsOnly" Content="FPS Only (No Network)" Style="{StaticResource ModalBtn}"/>
             </StackPanel>
             <Button x:Name="BtnSaveCustomize" Content="Save &amp; Close" Style="{StaticResource ModalBtn}" Background="#6366F1" BorderBrush="#818CF8" HorizontalAlignment="Right" Padding="18,8"/>
@@ -2814,27 +2876,13 @@ function Start-WinCS2LabGui {
 
         if ($s.FpsDrainAudit) {
             $fd = $s.FpsDrainAudit
-            if ($fd.RunningCount -gt 0) {
-                $ctl.BtnTabBloat.Content = "FPS-Drain Apps ($($fd.TotalCount) Flagged | ~$($fd.EstMinPct)-$($fd.EstMaxPct)%)"
-                $ctl.BtnTabBloat.Foreground = $brushConv.ConvertFrom('#FB923C')
-                $ctl.TxtBloatSummary.Foreground = $brushConv.ConvertFrom('#FB923C')
-            } elseif ($fd.TotalCount -gt 0) {
-                $ctl.BtnTabBloat.Content = "FPS-Drain Apps ($($fd.TotalCount) Installed)"
-                $ctl.BtnTabBloat.Foreground = $brushConv.ConvertFrom('#FBBF24')
-                $ctl.TxtBloatSummary.Foreground = $brushConv.ConvertFrom('#FBBF24')
-            } else {
-                $ctl.BtnTabBloat.Content = "FPS-Drain Apps (Clean)"
-                $ctl.BtnTabBloat.Foreground = $brushConv.ConvertFrom('#34D399')
-                $ctl.TxtBloatSummary.Foreground = $brushConv.ConvertFrom('#34D399')
-            }
-            $ctl.TxtBloatSummary.Text = "$($fd.SummaryText)  |  Never auto-uninstalled: review & remove what you don't need."
-            $ctl.LstBloat.Items.Clear()
-            if ($fd.Items.Count -eq 0) {
-                $tb0 = New-Object Windows.Controls.TextBlock
-                $tb0.Text = "[CLEAN] Zero known RGB bloat suites, overlays, auto-clippers, sensor pollers, or heavy 3rd-party AV detected."
-                $tb0.Foreground = $brushConv.ConvertFrom('#34D399'); $tb0.Margin = '2,4,2,4'
-                [void]$ctl.LstBloat.Items.Add($tb0)
-            } else {
+            if ($fd.TotalCount -gt 0) {
+                $ctl.BtnTabBloat.Visibility = 'Visible'
+                $ctl.BtnTabBloat.Content = "Penalty Software ($($fd.TotalCount) | ~$($fd.EstMinPct)-$($fd.EstMaxPct)%)"
+                $ctl.BtnTabBloat.Foreground = $brushConv.ConvertFrom($(if ($fd.RunningCount -gt 0) { '#FB923C' } else { '#FBBF24' }))
+                $ctl.TxtBloatSummary.Foreground = $brushConv.ConvertFrom($(if ($fd.RunningCount -gt 0) { '#FB923C' } else { '#FBBF24' }))
+                $ctl.TxtBloatSummary.Text = "$($fd.SummaryText)  |  Only showing installed apps. Never auto-uninstalled."
+                $ctl.LstBloat.Items.Clear()
                 foreach ($app in $fd.Items) {
                     $tb = New-Object Windows.Controls.TextBlock
                     $stTag = if ($app.State -eq 'RUNNING') { '[RUNNING]  ' } else { '[INSTALLED]' }
@@ -2842,6 +2890,14 @@ function Start-WinCS2LabGui {
                     $tb.Foreground = $brushConv.ConvertFrom($(if ($app.State -eq 'RUNNING' -and $app.MaxPct -ge 8) { '#F43F5E' } elseif ($app.State -eq 'RUNNING') { '#FB923C' } else { '#FBBF24' }))
                     $tb.TextWrapping = 'Wrap'; $tb.Margin = '2,3,2,3'
                     [void]$ctl.LstBloat.Items.Add($tb)
+                }
+            } else {
+                # Hide Penalty Software tab completely when 0 known FPS-penalty apps are installed
+                $ctl.BtnTabBloat.Visibility = 'Collapsed'
+                if ($ctl.PanelBloat.Visibility -eq 'Visible') {
+                    $ctl.LstChecklist.Visibility     = 'Visible'
+                    $ctl.PanelBloat.Visibility       = 'Collapsed'
+                    $ctl.BtnOpenUninstall.Visibility = 'Collapsed'
                 }
             }
         }
@@ -2914,14 +2970,16 @@ function Start-WinCS2LabGui {
             NetworkBbr2      = $dlg.FindName('OptNetworkBbr2')
             CloudflareDns    = $dlg.FindName('OptCloudflareDns')
             Core0Shortcut    = $dlg.FindName('OptCore0Shortcut')
+            LockLink1Gbps    = $dlg.FindName('OptLockLink1Gbps')
         }
         foreach ($k in $map.Keys) { $map[$k].IsChecked = [bool]$selectedOptions[$k] }
 
         $dlg.FindName('BtnSelectAll').Add_Click({
-            foreach ($k in $map.Keys) { $map[$k].IsChecked = $true }
+            $defs = Get-DefaultOptimizeOptions
+            foreach ($k in $map.Keys) { $map[$k].IsChecked = [bool]$defs[$k] }
         })
         $dlg.FindName('BtnFpsOnly').Add_Click({
-            foreach ($k in $map.Keys) { $map[$k].IsChecked = ($k -notin @('NetworkBbr2','CloudflareDns')) }
+            foreach ($k in $map.Keys) { $map[$k].IsChecked = ($k -notin @('NetworkBbr2','CloudflareDns','LockLink1Gbps')) }
         })
         $dlg.FindName('BtnSaveCustomize').Add_Click({
             foreach ($k in $map.Keys) { $selectedOptions[$k] = [bool]$map[$k].IsChecked }
@@ -3100,10 +3158,10 @@ function Show-CliAudit {
         $tag = if ($c.Ok) { '[OK]  ' } else { '[TODO]' }
         Write-Host ("  {0} {1,-30} {2}" -f $tag, $c.Category, $c.Detail) -ForegroundColor $col
     }
-    if ($s.FpsDrainAudit) {
+    if ($s.FpsDrainAudit -and $s.FpsDrainAudit.TotalCount -gt 0) {
         $fd = $s.FpsDrainAudit
-        Write-Host "`n--- Background FPS-Drain Software Audit (Never Auto-Uninstalled) ---" -ForegroundColor Cyan
-        Write-Host "  $($fd.SummaryText)" -ForegroundColor $(if ($fd.RunningCount -gt 0) { 'Yellow' } else { 'Green' })
+        Write-Host "`n--- Penalty Software Detected (Installed Only - Never Auto-Uninstalled) ---" -ForegroundColor Cyan
+        Write-Host "  $($fd.SummaryText)" -ForegroundColor Yellow
         foreach ($app in $fd.Items) {
             $col = if ($app.State -eq 'RUNNING') { 'Yellow' } else { 'DarkYellow' }
             Write-Host ("  [{0,-9}] {1,-26} {2,-18} | {3}" -f $app.State, $app.Name, $app.Impact, $app.Action) -ForegroundColor $col
