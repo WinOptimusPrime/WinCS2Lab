@@ -844,6 +844,15 @@ function Get-SystemAuditSnapshot {
         $checklist += [PSCustomObject]@{ Category = 'CS2 Optimal Video & Reflex'; Ok = $cs2Vid.Ok; Detail = $cs2Vid.Detail }
     }
 
+    $nicSummary = if ($nic) {
+        $ls = [string]$nic.LinkSpeed
+        if (-not $ls -and $nic.Speed -gt 0) {
+            if ($nic.Speed -ge 1000000000) { $ls = "$([math]::Round($nic.Speed / 1000000000, 1)) Gbps" }
+            else { $ls = "$([math]::Round($nic.Speed / 1000000, 0)) Mbps" }
+        }
+        [PSCustomObject]@{ Name = [string]$nic.Name; LinkSpeed = $ls; InterfaceDescription = [string]$nic.InterfaceDescription }
+    } else { $null }
+
     return [PSCustomObject]@{
         CpuName          = $cpuName
         Cores            = $cores
@@ -861,7 +870,7 @@ function Get-SystemAuditSnapshot {
         OsCaption        = if ($os) { "$($os.Caption) (Build $($os.BuildNumber))" } else { 'Windows' }
         Gpu              = $gpu
         Cs2              = $cs2
-        Nic              = $nic
+        Nic              = $nicSummary
         WifiActive       = $wifiUp
         ActivePlanName   = $activePlanName
         ActivePlanGuid   = $activePlanGuid
@@ -1753,6 +1762,7 @@ function Get-DefaultOptimizeOptions {
         RamKernelMsi      = $true
         ServicesAndTasks  = $true
         NvidiaDrs         = $true
+        SmartGpuOc        = $true
         NetworkBbr2       = $true
         CloudflareDns     = $true
         CleanShaderCaches = $true
@@ -2375,6 +2385,18 @@ public static class WinCS2LabMouseApi {
         Write-AppLog "--- [8/8] Shader Cache Cleanup (skipped by Customize) ---" $LogQueue
     }
 
+    # 9. Smart Native NVIDIA GPU Auto-OC (Persistent via native driver NVML - ZERO MSI Afterburner running or on startup!)
+    if ($opt.SmartGpuOc) {
+        if ($snap.Gpu.IsNvidia) {
+            Write-AppLog "--- [9/9] Smart Native NVIDIA GPU Auto-OC (Zero Afterburner, Persistent at Boot) ---" $LogQueue
+            $null = Invoke-SmartNvidiaOverclockAction -PersistAtLogon $true -LogQueue $LogQueue
+        } else {
+            Write-AppLog "--- [9/9] Smart NVIDIA Auto-OC (skipped: $($snap.Gpu.Vendor) GPU detected) ---" $LogQueue
+        }
+    } else {
+        Write-AppLog "--- [9/9] Smart NVIDIA Auto-OC (skipped by Customize) ---" $LogQueue
+    }
+
     # Default Steam & CS2 Shortcut Launch Without Core 0 (CPUs 0 & 1 disabled on all 8C/16T+ CPUs)
     if ($opt.Core0Shortcut -and $cs2.SteamExe) {
         Invoke-ConfigureSteamNoCore0Default -SteamExe $cs2.SteamExe -Cores $snap.Cores -Threads $snap.Threads -WasSteamRunning $wasSteamRunning -LogQueue $LogQueue
@@ -2382,7 +2404,7 @@ public static class WinCS2LabMouseApi {
         try { Start-Process -FilePath $cs2.SteamExe -ArgumentList '-silent' } catch {}
     }
 
-    Write-AppLog "=== ALL DONE! Fresh shaders cleared & reboot once to finalize MPO, Memory Compression, DisablePagingExecutive & PCIe MSI. ===" $LogQueue
+    Write-AppLog "=== ALL DONE! Fresh shaders cleared, native persistent GPU OC applied (if NVIDIA) & reboot once for full effect. ===" $LogQueue
     return "[OK] 1-Click CS2 Optimization complete! Reboot once for full effect."
 }
 
@@ -2713,7 +2735,158 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
 
 #endregion
 
-#region --- Intelligent 1-Click NVIDIA Auto-Overclock (Avoids AMD/Intel) ---
+#region --- Intelligent 1-Click NVIDIA Auto-Overclock (Native NVML Driver API - Zero Afterburner!) ---
+
+function Clear-AfterburnerAutoStart {
+    # Ensures MSI Afterburner & RTSS NEVER stay open and NEVER launch on Windows startup
+    Get-Process -Name 'MSIAfterburner','RTSS','RTSSHooksLoader64','EncoderServer','EncoderServer64' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    foreach ($rk in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run')) {
+        if (Test-Path $rk) {
+            (Get-ItemProperty $rk -ErrorAction SilentlyContinue).PSObject.Properties |
+                Where-Object { $_.Name -match 'MSIAfterburner|RTSS|RivaTuner' } | ForEach-Object {
+                    Remove-ItemProperty -Path $rk -Name $_.Name -ErrorAction SilentlyContinue
+                }
+        }
+    }
+    foreach ($oldT in @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match '^(MSIAfterburner|Apply_RTX.*_OC_AtLogon)$' })) {
+        Unregister-ScheduledTask -TaskName $oldT.TaskName -Confirm:$false -ErrorAction SilentlyContinue
+    }
+}
+
+function Invoke-ApplyNvmlGpuOc {
+    param(
+        [int]$CoreMHz = 0,
+        [int]$MemMHz = 0,
+        [int]$PowerLimitPct = 100,
+        [switch]$ResetToDefault
+    )
+    # Direct native NVIDIA driver NVML API (nvml.dll) - ZERO MSI Afterburner, ZERO RTSS, ZERO background polling!
+    if (-not ('WinCS2LabNvml' -as [type])) {
+        $nvmlCs = @'
+using System;
+using System.Runtime.InteropServices;
+
+[StructLayout(LayoutKind.Sequential)]
+public struct WinCS2NvmlClockOffset {
+    public uint version;
+    public int type;      // 0=GRAPHICS, 2=MEM
+    public int pstate;    // 0=P0
+    public int clockOffsetMHz;
+    public int minClockOffsetMHz;
+    public int maxClockOffsetMHz;
+}
+
+public static class WinCS2LabNvml {
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] private static extern IntPtr LoadLibrary(string lpFileName);
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] private static extern IntPtr GetProcAddress(IntPtr hModule, string procName);
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlInit_v2();
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlShutdown();
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlDeviceGetHandleByIndex_v2(uint index, out IntPtr device);
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlDeviceGetPowerManagementDefaultLimit(IntPtr device, out uint defaultLimit);
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlDeviceGetPowerManagementLimitConstraints(IntPtr device, out uint minLimit, out uint maxLimit);
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlDeviceSetPowerManagementLimit(IntPtr device, uint limit);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int GetClkOff_t(IntPtr dev, ref WinCS2NvmlClockOffset info);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int SetClkOff_t(IntPtr dev, ref WinCS2NvmlClockOffset info);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int SetVfOff_t(IntPtr dev, int offset);
+
+    private static int Clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+    public static string Apply(int coreMhz, int memMhzAb, int plPct, bool resetDefault) {
+        IntPtr hMod = LoadLibrary("nvml.dll");
+        if (hMod == IntPtr.Zero) return "NO_NVML";
+        int rc = nvmlInit_v2();
+        if (rc != 0) return "INIT_FAIL:" + rc;
+        try {
+            IntPtr dev = IntPtr.Zero;
+            rc = nvmlDeviceGetHandleByIndex_v2(0, out dev);
+            if (rc != 0 || dev == IntPtr.Zero) return "DEV_FAIL:" + rc;
+
+            // NVML expects effective transfer-rate delta for MEM (= 2x MSI Afterburner MHz)
+            int memNvml = memMhzAb * 2;
+            string method = "";
+            int appliedCore = coreMhz;
+            int appliedMemAb = memMhzAb;
+
+            IntPtr pGet = GetProcAddress(hMod, "nvmlDeviceGetClockOffsets");
+            IntPtr pSet = GetProcAddress(hMod, "nvmlDeviceSetClockOffsets");
+            bool clkOk = false;
+
+            if (pGet != IntPtr.Zero && pSet != IntPtr.Zero) {
+                var fGet = (GetClkOff_t)Marshal.GetDelegateForFunctionPointer(pGet, typeof(GetClkOff_t));
+                var fSet = (SetClkOff_t)Marshal.GetDelegateForFunctionPointer(pSet, typeof(SetClkOff_t));
+                uint ver = (uint)(Marshal.SizeOf(typeof(WinCS2NvmlClockOffset)) | (1 << 24));
+
+                var ci = new WinCS2NvmlClockOffset { version = ver, type = 0, pstate = 0 };
+                int rgc = fGet(dev, ref ci);
+                if (rgc == 0) {
+                    ci.clockOffsetMHz = Clamp(coreMhz, ci.minClockOffsetMHz, ci.maxClockOffsetMHz);
+                    int rsc = fSet(dev, ref ci);
+                    var mi = new WinCS2NvmlClockOffset { version = ver, type = 2, pstate = 0 };
+                    int rgm = fGet(dev, ref mi);
+                    int rsm = 0;
+                    if (rgm == 0) {
+                        mi.clockOffsetMHz = Clamp(memNvml, mi.minClockOffsetMHz, mi.maxClockOffsetMHz);
+                        rsm = fSet(dev, ref mi);
+                        appliedMemAb = mi.clockOffsetMHz / 2;
+                    }
+                    if (rsc == 0 && rsm == 0) {
+                        appliedCore = ci.clockOffsetMHz;
+                        method = "NVML-v1";
+                        clkOk = true;
+                    }
+                }
+            }
+
+            if (!clkOk) {
+                IntPtr pGpc = GetProcAddress(hMod, "nvmlDeviceSetGpcClkVfOffset");
+                IntPtr pMem = GetProcAddress(hMod, "nvmlDeviceSetMemClkVfOffset");
+                if (pGpc != IntPtr.Zero && pMem != IntPtr.Zero) {
+                    var fGpc = (SetVfOff_t)Marshal.GetDelegateForFunctionPointer(pGpc, typeof(SetVfOff_t));
+                    var fMem = (SetVfOff_t)Marshal.GetDelegateForFunctionPointer(pMem, typeof(SetVfOff_t));
+                    if (fGpc(dev, coreMhz) == 0 && fMem(dev, memNvml) == 0) {
+                        method = "NVML-Legacy";
+                        clkOk = true;
+                    }
+                }
+            }
+
+            if (!clkOk) return "UNSUPPORTED";
+
+            string plStr = "Stock";
+            uint defPl = 0, minPl = 0, maxPl = 0;
+            if (nvmlDeviceGetPowerManagementDefaultLimit(dev, out defPl) == 0 && defPl > 0) {
+                uint targetPl = defPl;
+                if (!resetDefault && plPct != 100) {
+                    targetPl = (uint)Math.Round(defPl * (plPct / 100.0));
+                }
+                if (nvmlDeviceGetPowerManagementLimitConstraints(dev, out minPl, out maxPl) == 0 && maxPl >= minPl && maxPl > 0) {
+                    if (targetPl < minPl) targetPl = minPl;
+                    if (targetPl > maxPl) targetPl = maxPl;
+                }
+                if (nvmlDeviceSetPowerManagementLimit(dev, targetPl) == 0) {
+                    plStr = (targetPl / 1000.0).ToString("0") + "W";
+                }
+            }
+            return "OK|" + method + "|" + appliedCore + "|" + appliedMemAb + "|" + plStr;
+        } finally {
+            nvmlShutdown();
+        }
+    }
+}
+'@
+        try { Add-Type -TypeDefinition $nvmlCs -ErrorAction Stop } catch {}
+    }
+    if (-not ('WinCS2LabNvml' -as [type])) {
+        return [PSCustomObject]@{ Success = $false; Raw = 'TYPE_FAIL' }
+    }
+    $raw = [WinCS2LabNvml]::Apply($CoreMHz, $MemMHz, $PowerLimitPct, [bool]$ResetToDefault)
+    if ($raw -like 'OK|*') {
+        $p = $raw -split '\|'
+        return [PSCustomObject]@{ Success = $true; Method = $p[1]; CoreMHz = [int]$p[2]; MemMHz = [int]$p[3]; PowerW = $p[4]; Raw = $raw }
+    }
+    return [PSCustomObject]@{ Success = $false; Raw = $raw }
+}
 
 function Invoke-SmartNvidiaOverclockAction {
     param(
@@ -2721,7 +2894,7 @@ function Invoke-SmartNvidiaOverclockAction {
         [object]$LogQueue = $null
     )
     if (-not (Test-IsAdmin)) {
-        Write-AppLog "[ADMIN REQUIRED] Reopen PowerShell as Administrator to install Afterburner & apply GPU OC." $LogQueue
+        Write-AppLog "[ADMIN REQUIRED] Reopen PowerShell as Administrator to apply GPU OC." $LogQueue
         return "[ADMIN REQUIRED] Run PowerShell as Administrator."
     }
 
@@ -2733,14 +2906,102 @@ function Invoke-SmartNvidiaOverclockAction {
     }
 
     $prof = $gpu.OcProfile
-    Write-AppLog "=== Smart NVIDIA Auto-OC: $($gpu.Name) ===" $LogQueue
+    Write-AppLog "=== Smart Native NVIDIA Auto-OC: $($gpu.Name) ===" $LogQueue
     Write-AppLog "Matched Profile [$($prof.MatchedModel)]: +$($prof.CoreMHz) MHz Core | +$($prof.MemMHz) MHz Mem | $($prof.PowerLimit)% PL (Stock Voltage)" $LogQueue
     Write-AppLog "Note: $($prof.Note)" $LogQueue
 
-    # 1. Auto-install MSI Afterburner via winget if missing
+    # Always ensure MSI Afterburner & RTSS are NOT running and NEVER auto-start with Windows
+    Clear-AfterburnerAutoStart
+
+    $taskName = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
+    $dataDir  = Join-Path $env:USERPROFILE 'WinCS2Lab'
+    if (-not (Test-Path $dataDir)) { New-Item -Path $dataDir -ItemType Directory -Force | Out-Null }
+    $logonPs1 = Join-Path $dataDir 'Apply_GPU_OC_AtLogon.ps1'
+
+    # 1. PRIMARY ENGINE: Direct Native NVIDIA Driver NVML API (ZERO MSI Afterburner install, ZERO tray app, ZERO startup flash!)
+    $nvRes = Invoke-ApplyNvmlGpuOc -CoreMHz ([int]$prof.CoreMHz) -MemMHz ([int]$prof.MemMHz) -PowerLimitPct ([int]$prof.PowerLimit)
+    if ($nvRes.Success) {
+        Write-AppLog "[OK] Applied natively via NVIDIA Driver ($($nvRes.Method)): +$($nvRes.CoreMHz) MHz Core | +$($nvRes.MemMHz) MHz Mem | PL $($nvRes.PowerW) (Zero MSI Afterburner needed!)." $LogQueue
+
+        if ($PersistAtLogon) {
+            $nvBootCs = @'
+using System;
+using System.Runtime.InteropServices;
+[StructLayout(LayoutKind.Sequential)]
+public struct WinCS2BootClkOff { public uint version; public int type; public int pstate; public int clockOffsetMHz; public int minClockOffsetMHz; public int maxClockOffsetMHz; }
+public static class WinCS2BootNvml {
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] private static extern IntPtr LoadLibrary(string lp);
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] private static extern IntPtr GetProcAddress(IntPtr h, string n);
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlInit_v2();
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlShutdown();
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlDeviceGetHandleByIndex_v2(uint i, out IntPtr d);
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlDeviceGetPowerManagementDefaultLimit(IntPtr d, out uint dl);
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlDeviceGetPowerManagementLimitConstraints(IntPtr d, out uint mn, out uint mx);
+    [DllImport("nvml.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int nvmlDeviceSetPowerManagementLimit(IntPtr d, uint l);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int GetClk_t(IntPtr d, ref WinCS2BootClkOff c);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int SetClk_t(IntPtr d, ref WinCS2BootClkOff c);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int SetVf_t(IntPtr d, int o);
+    private static int Cl(int v, int a, int b) { return v < a ? a : (v > b ? b : v); }
+    public static void Run(int core, int memAb, int plPct) {
+        IntPtr h = LoadLibrary("nvml.dll"); if (h == IntPtr.Zero || nvmlInit_v2() != 0) return;
+        try {
+            IntPtr d; if (nvmlDeviceGetHandleByIndex_v2(0, out d) != 0) return;
+            int memNv = memAb * 2; bool ok = false;
+            IntPtr pg = GetProcAddress(h, "nvmlDeviceGetClockOffsets"), ps = GetProcAddress(h, "nvmlDeviceSetClockOffsets");
+            if (pg != IntPtr.Zero && ps != IntPtr.Zero) {
+                var fg = (GetClk_t)Marshal.GetDelegateForFunctionPointer(pg, typeof(GetClk_t));
+                var fs = (SetClk_t)Marshal.GetDelegateForFunctionPointer(ps, typeof(SetClk_t));
+                uint v = (uint)(Marshal.SizeOf(typeof(WinCS2BootClkOff)) | (1 << 24));
+                var c = new WinCS2BootClkOff { version = v, type = 0, pstate = 0 };
+                if (fg(d, ref c) == 0) {
+                    c.clockOffsetMHz = Cl(core, c.minClockOffsetMHz, c.maxClockOffsetMHz);
+                    int r1 = fs(d, ref c);
+                    var m = new WinCS2BootClkOff { version = v, type = 2, pstate = 0 };
+                    int r2 = 0;
+                    if (fg(d, ref m) == 0) { m.clockOffsetMHz = Cl(memNv, m.minClockOffsetMHz, m.maxClockOffsetMHz); r2 = fs(d, ref m); }
+                    if (r1 == 0 && r2 == 0) ok = true;
+                }
+            }
+            if (!ok) {
+                IntPtr p1 = GetProcAddress(h, "nvmlDeviceSetGpcClkVfOffset"), p2 = GetProcAddress(h, "nvmlDeviceSetMemClkVfOffset");
+                if (p1 != IntPtr.Zero && p2 != IntPtr.Zero) {
+                    ((SetVf_t)Marshal.GetDelegateForFunctionPointer(p1, typeof(SetVf_t)))(d, core);
+                    ((SetVf_t)Marshal.GetDelegateForFunctionPointer(p2, typeof(SetVf_t)))(d, memNv);
+                }
+            }
+            uint defPl, minPl, maxPl;
+            if (nvmlDeviceGetPowerManagementDefaultLimit(d, out defPl) == 0 && defPl > 0) {
+                uint tPl = (plPct == 100) ? defPl : (uint)Math.Round(defPl * (plPct / 100.0));
+                if (nvmlDeviceGetPowerManagementLimitConstraints(d, out minPl, out maxPl) == 0 && maxPl >= minPl && maxPl > 0) {
+                    if (tPl < minPl) tPl = minPl; if (tPl > maxPl) tPl = maxPl;
+                }
+                nvmlDeviceSetPowerManagementLimit(d, tPl);
+            }
+        } finally { nvmlShutdown(); }
+    }
+}
+'@
+            $sq = [char]39
+            $nvScript = "`$ErrorActionPreference = 'SilentlyContinue'`r`nStart-Sleep -Seconds 6`r`nAdd-Type -TypeDefinition @" + $sq + "`r`n" + $nvBootCs + "`r`n" + $sq + "@`r`n[WinCS2BootNvml]::Run($([int]$prof.CoreMHz), $([int]$prof.MemMHz), $([int]$prof.PowerLimit))`r`n"
+            Set-Content -Path $logonPs1 -Value $nvScript -Encoding ASCII -Force
+            $action    = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$logonPs1`""
+            $trigBoot  = New-ScheduledTaskTrigger -AtStartup
+            $trigLogon = New-ScheduledTaskTrigger -AtLogOn
+            $principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+            $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 1)
+            Register-ScheduledTask -TaskName $taskName -Action $action -Trigger @($trigBoot, $trigLogon) -Principal $principal -Settings $settings -Force | Out-Null
+            Write-AppLog "[OK] Registered silent SYSTEM startup task '$taskName' (persistent across reboots via native NVML; MSI Afterburner NEVER opens!)." $LogQueue
+        }
+
+        $after = Get-NvidiaGpuInfo
+        Write-AppLog "[LIVE] $($after.Name): Core=$($after.LiveCoreMHz) (Max $($after.LiveMaxCoreMHz)) | Mem=$($after.LiveMemMHz) | PL=$($after.LivePowerLimitW) | Temp=$($after.LiveTempC) | Engine=Native NVML (0% overhead)" $LogQueue
+        return "[OK] Native NVIDIA Auto-OC active (+$($nvRes.CoreMHz) Core / +$($nvRes.MemMHz) Mem / $($nvRes.PowerW)) & persistent at boot (Zero Afterburner)!"
+    }
+
+    # 2. LEGACY FALLBACK (pre-Turing / older driver where NVML clock offsets return unsupported): silent Afterburner apply-and-kill
+    Write-AppLog "[INFO] Native NVML offset returned '$($nvRes.Raw)' on this driver - using silent Afterburner apply-and-close fallback..." $LogQueue
     $abExe = Get-AfterburnerExePath
     if (-not $abExe) {
-        Write-AppLog "MSI Afterburner not found - auto-installing silently via winget..." $LogQueue
         $wgPath = $null
         $wg = Get-Command 'winget' -ErrorAction SilentlyContinue
         if ($wg) { $wgPath = $wg.Source }
@@ -2748,148 +3009,80 @@ function Invoke-SmartNvidiaOverclockAction {
             $wgPath = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'
         }
         if (-not $wgPath) {
-            $msg = "[ERROR] winget not found. Install MSI Afterburner manually from https://www.msi.com/Landing/afterburner/graphics-cards and click again."
+            $msg = "[ERROR] Driver requires MSI Afterburner fallback and winget was not found. Update your NVIDIA driver (R555+) for native zero-Afterburner Auto-OC."
             Write-AppLog $msg $LogQueue
             return $msg
         }
-        $pkgOrder = if ($prof.WingetId -eq 'Guru3D.Afterburner.Beta') {
-            @('Guru3D.Afterburner.Beta', 'Guru3D.Afterburner')
-        } else {
-            @('Guru3D.Afterburner', 'Guru3D.Afterburner.Beta')
-        }
+        $pkgOrder = if ($prof.WingetId -eq 'Guru3D.Afterburner.Beta') { @('Guru3D.Afterburner.Beta', 'Guru3D.Afterburner') } else { @('Guru3D.Afterburner', 'Guru3D.Afterburner.Beta') }
         foreach ($pkgId in $pkgOrder) {
-            Write-AppLog "Running: winget install --id $pkgId --silent ..." $LogQueue
             $proc = Start-Process -FilePath $wgPath -ArgumentList "install --id $pkgId --silent --accept-package-agreements --accept-source-agreements --disable-interactivity" -Wait -PassThru -WindowStyle Hidden
             Start-Sleep -Seconds 2
-            Get-Process -Name 'MSIAfterburner','RTSS','RTSSHooksLoader64','EncoderServer','EncoderServer64' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Clear-AfterburnerAutoStart
             $abExe = Get-AfterburnerExePath
-            if ($abExe) {
-                # Remove any bundled Afterburner/RTSS startup entries so ZERO background polling ever runs on boot
-                foreach ($rk in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run')) {
-                    if (Test-Path $rk) {
-                        (Get-ItemProperty $rk -ErrorAction SilentlyContinue).PSObject.Properties |
-                            Where-Object { $_.Name -match 'MSIAfterburner|RTSS|RivaTuner' } | ForEach-Object {
-                                Remove-ItemProperty -Path $rk -Name $_.Name -ErrorAction SilentlyContinue
-                            }
-                    }
-                }
-                Write-AppLog "[OK] MSI Afterburner installed cleanly ($pkgId, exit=$($proc.ExitCode); RTSS auto-start cleaned)." $LogQueue
-                break
-            }
+            if ($abExe) { break }
         }
         if (-not $abExe) {
-            $msg = "[ERROR] Silent winget install did not complete. Download MSI Afterburner from https://www.msi.com/Landing/afterburner/graphics-cards and click again."
+            $msg = "[ERROR] Update your NVIDIA driver (R555+) for native zero-Afterburner Auto-OC."
             Write-AppLog $msg $LogQueue
             return $msg
         }
-    } else {
-        Write-AppLog "[OK] MSI Afterburner found at $abExe" $LogQueue
     }
-
-    # 2. Stop any running Afterburner before writing profile
-    Get-Process -Name 'MSIAfterburner','RTSS','RTSSHooksLoader64' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Milliseconds 600
 
     $abDir   = Split-Path $abExe -Parent
     $profDir = Join-Path $abDir 'Profiles'
     if (-not (Test-Path $profDir)) { New-Item -Path $profDir -ItemType Directory -Force | Out-Null }
-
     $cfgName = $gpu.ProfileFileName
     if (-not $cfgName) {
-        # Fallback: launch Afterburner once to let it create the exact VEN_10DE*.cfg file
-        Start-Process -FilePath $abExe -ArgumentList '-m'
+        Start-Process -FilePath $abExe -ArgumentList '-m' -WindowStyle Hidden
         Start-Sleep -Seconds 5
-        Get-Process -Name 'MSIAfterburner' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Clear-AfterburnerAutoStart
         $foundCfg = Get-ChildItem -Path $profDir -Filter 'VEN_10DE*.cfg' -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($foundCfg) { $cfgName = $foundCfg.Name }
     }
-    if (-not $cfgName) {
-        $msg = "[ERROR] Could not resolve PCI profile filename for $($gpu.Name)."
-        Write-AppLog $msg $LogQueue
-        return $msg
-    }
+    if (-not $cfgName) { return "[ERROR] Could not resolve PCI profile filename for $($gpu.Name)." }
 
-    $cfgPath = Join-Path $profDir $cfgName
-    $coreKHz = [int]$prof.CoreMHz * 1000
-    $memKHz  = [int]$prof.MemMHz * 1000
-    $plPct   = [int]$prof.PowerLimit
-
-    $cfgContent = @"
-[Startup]
-Format=2
-PowerLimit=
-CoreClkBoost=
-MemClkBoost=
-[Profile1]
-Format=2
-PowerLimit=$plPct
-CoreClkBoost=$coreKHz
-MemClkBoost=$memKHz
-[Profile2]
-Format=2
-PowerLimit=100
-CoreClkBoost=0
-MemClkBoost=0
-"@
-    Set-Content -Path $cfgPath -Value $cfgContent -Encoding ASCII -Force
-    Write-AppLog "[OK] Wrote GPU profile: $cfgName (Profile1: +$($prof.CoreMHz)/+$($prof.MemMHz)/${plPct}%; Profile2: Stock)" $LogQueue
-
-    # 3. Apply Profile1 & immediately close Afterburner (ZERO background polling!)
-    Write-AppLog "Applying -Profile1 silently via MSIAfterburner.exe..." $LogQueue
-    Start-Process -FilePath $abExe -ArgumentList '-Profile1 -m'
+    $cfgContent = "[Startup]`r`nFormat=2`r`nPowerLimit=`r`nCoreClkBoost=`r`nMemClkBoost=`r`n[Profile1]`r`nFormat=2`r`nPowerLimit=$([int]$prof.PowerLimit)`r`nCoreClkBoost=$([int]$prof.CoreMHz * 1000)`r`nMemClkBoost=$([int]$prof.MemMHz * 1000)`r`n[Profile2]`r`nFormat=2`r`nPowerLimit=100`r`nCoreClkBoost=0`r`nMemClkBoost=0`r`n"
+    Set-Content -Path (Join-Path $profDir $cfgName) -Value $cfgContent -Encoding ASCII -Force
+    Start-Process -FilePath $abExe -ArgumentList '-Profile1 -m' -WindowStyle Hidden
     Start-Sleep -Seconds 6
-    Get-Process -Name 'MSIAfterburner' -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }
-    Start-Sleep -Seconds 2
-    Get-Process -Name 'MSIAfterburner','RTSS','RTSSHooksLoader64' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-
-    # 4. Optional persistent logon task
-    $taskName = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
-    $dataDir  = Join-Path $env:USERPROFILE 'WinCS2Lab'
+    Clear-AfterburnerAutoStart
     if ($PersistAtLogon) {
-        $logonPs1 = Join-Path $dataDir 'Apply_GPU_OC_AtLogon.ps1'
-        $logonBody = @"
-`$ErrorActionPreference = 'SilentlyContinue'
-`$abExe = '$abExe'
-if (-not (Test-Path `$abExe)) { exit 0 }
-Start-Sleep -Seconds 5
-Start-Process -FilePath `$abExe -ArgumentList '-Profile1 -m'
-Start-Sleep -Seconds 6
-Get-Process MSIAfterburner | ForEach-Object { `$_.CloseMainWindow() | Out-Null }
-Start-Sleep -Seconds 2
-Get-Process MSIAfterburner,RTSS | Stop-Process -Force
-"@
-        Set-Content -Path $logonPs1 -Value $logonBody -Encoding UTF8 -Force
+        $logonBody = "`$ErrorActionPreference='SilentlyContinue'; Start-Sleep -Seconds 5; if(Test-Path '$abExe'){ Start-Process -FilePath '$abExe' -ArgumentList '-Profile1 -m' -WindowStyle Hidden; Start-Sleep -Seconds 6; Get-Process MSIAfterburner,RTSS | Stop-Process -Force }"
+        Set-Content -Path $logonPs1 -Value $logonBody -Encoding ASCII -Force
         $action    = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$logonPs1`""
         $trigger   = New-ScheduledTaskTrigger -AtLogOn
         $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
         $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
         Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
-        Write-AppLog "[OK] Registered logon task '$taskName' (applies OC at login and exits cleanly)." $LogQueue
     }
-
-    $after = Get-NvidiaGpuInfo
-    Write-AppLog "[LIVE] $($after.Name): Core=$($after.LiveCoreMHz) (Max $($after.LiveMaxCoreMHz)) | Mem=$($after.LiveMemMHz) | PL=$($after.LivePowerLimitW) | Temp=$($after.LiveTempC) | Afterburner Running=False" $LogQueue
-    return "[OK] Applied +$($prof.CoreMHz) Core / +$($prof.MemMHz) Mem / $($prof.PowerLimit)% PL on $($prof.MatchedModel) (Afterburner closed - 0% overhead)!"
+    return "[OK] Applied +$($prof.CoreMHz) Core / +$($prof.MemMHz) Mem / $($prof.PowerLimit)% PL on $($prof.MatchedModel) (Afterburner closed & auto-start removed)!"
 }
 
 function Invoke-RevertNvidiaOverclockAction {
     param([object]$LogQueue = $null, [switch]$QuietIfMissing)
     $taskName = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
+    $logonPs1 = Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'Apply_GPU_OC_AtLogon.ps1'
     if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
-        Write-AppLog "[OK] Removed logon GPU OC task '$taskName'." $LogQueue
+        Write-AppLog "[OK] Removed persistent GPU OC startup task '$taskName'." $LogQueue
+    }
+    if (Test-Path $logonPs1) { Remove-Item -Path $logonPs1 -Force -ErrorAction SilentlyContinue }
+    Clear-AfterburnerAutoStart
+
+    $nvReset = Invoke-ApplyNvmlGpuOc -CoreMHz 0 -MemMHz 0 -PowerLimitPct 100 -ResetToDefault
+    if ($nvReset.Success) {
+        Write-AppLog "[OK] Reverted NVIDIA GPU to 100% Stock clocks (+0/+0, PL $($nvReset.PowerW)) natively via NVML." $LogQueue
+        return "[OK] Reverted GPU to 100% Stock!"
     }
     $abExe = Get-AfterburnerExePath
     if (-not $abExe) {
-        if (-not $QuietIfMissing) { Write-AppLog "[INFO] MSI Afterburner not installed - GPU is already at stock." $LogQueue }
+        if (-not $QuietIfMissing) { Write-AppLog "[INFO] GPU is already at 100% Stock." $LogQueue }
         return "[INFO] GPU already at stock."
     }
-    Start-Process -FilePath $abExe -ArgumentList '-Profile2 -m'
+    Start-Process -FilePath $abExe -ArgumentList '-Profile2 -m' -WindowStyle Hidden
     Start-Sleep -Seconds 5
-    Get-Process -Name 'MSIAfterburner' -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }
-    Start-Sleep -Seconds 2
-    Get-Process -Name 'MSIAfterburner','RTSS' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    Write-AppLog "[OK] Reverted NVIDIA GPU to 100% Stock clocks (Profile2) & closed Afterburner." $LogQueue
+    Clear-AfterburnerAutoStart
+    Write-AppLog "[OK] Reverted NVIDIA GPU to 100% Stock clocks & closed Afterburner." $LogQueue
     return "[OK] Reverted GPU to 100% Stock!"
 }
 
@@ -3030,16 +3223,40 @@ $script:WpfXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="WinCS2Lab v2.0 - Windows 11 CS2 Fine-Tuning, Steam Tuning, Penalty Software &amp; Smart NVIDIA Auto-OC"
-        Width="1220" Height="820" MinWidth="1040" MinHeight="700"
+        Width="1260" Height="860" MinWidth="1080" MinHeight="740"
         WindowStartupLocation="CenterScreen"
         Background="#09090B" Foreground="#F4F4F5" FontFamily="Segoe UI">
     <Window.Resources>
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="#111114"/>
+            <Setter Property="Background" Value="#111116"/>
             <Setter Property="BorderBrush" Value="#27272A"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="Padding" Value="14"/>
+            <Setter Property="Padding" Value="14,12"/>
+        </Style>
+        <Style x:Key="AuditItemStyle" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="6,3"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="itemBd" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="itemBd" Property="Background" Value="#14141C"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="itemBd" Property="Background" Value="#181824"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="ActionBtn" TargetType="Button">
             <Setter Property="Background" Value="#18181B"/>
@@ -3118,12 +3335,18 @@ $script:WpfXaml = @"
                             </StackPanel>
                         </Border>
                     </StackPanel>
-                    <WrapPanel Margin="0,7,0,0">
-                        <TextBlock Text="OS: " Foreground="#71717A" FontSize="12"/>
-                        <TextBlock x:Name="TxtOs" Text="Detecting..." Foreground="#D4D4D8" FontSize="12" Margin="0,0,16,0"/>
-                        <TextBlock Text="CS2: " Foreground="#71717A" FontSize="12"/>
-                        <TextBlock x:Name="TxtCs2Path" Text="Scanning Steam libraries..." Foreground="#818CF8" FontWeight="SemiBold" FontSize="12"/>
-                    </WrapPanel>
+                    <Grid Margin="0,7,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="OS: " Foreground="#71717A" FontSize="11.5"/>
+                        <TextBlock Grid.Column="1" x:Name="TxtOs" Text="Detecting..." Foreground="#D4D4D8" FontSize="11.5" Margin="0,0,18,0"/>
+                        <TextBlock Grid.Column="2" Text="CS2: " Foreground="#71717A" FontSize="11.5"/>
+                        <TextBlock Grid.Column="3" x:Name="TxtCs2Path" Text="Scanning Steam libraries..." Foreground="#818CF8" FontWeight="SemiBold" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
                 </StackPanel>
 
                 <!-- Readiness Score Badge -->
@@ -3152,66 +3375,76 @@ $script:WpfXaml = @"
             <!-- CPU & Power Card -->
             <Border Grid.Column="0" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock x:Name="LblCpuHdr" Text="CPU &amp; POWER PLAN" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
-                    <TextBlock x:Name="TxtCpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#F4F4F5" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="TxtCpuMeta" Text="-- Cores / -- Threads" FontSize="11.5" Foreground="#A1A1AA"/>
-                    <TextBlock x:Name="TxtPowerMeta" Text="Plan: --" FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
+                    <TextBlock x:Name="LblCpuHdr" Text="CPU &amp; POWER PLAN" FontSize="9.5" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="TxtCpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#F4F4F5" Margin="0,6,0,3" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtCpuMeta" Text="-- Cores / -- Threads" FontSize="11.5" Foreground="#D4D4D8" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtPowerMeta" Text="Plan: --" FontSize="10.5" Foreground="#71717A" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Border>
 
             <!-- GPU & Smart OC Card -->
             <Border Grid.Column="2" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock x:Name="LblGpuHdr" Text="GRAPHICS &amp; LIVE CLOCKS" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
-                    <TextBlock x:Name="TxtGpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#34D399" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="TxtGpuClocks" Text="Core: -- | Mem: --" FontSize="11.5" Foreground="#D4D4D8" FontFamily="Consolas"/>
-                    <TextBlock x:Name="TxtGpuTempPl" Text="Power: -- | Temp: --" FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
+                    <TextBlock x:Name="LblGpuHdr" Text="GRAPHICS &amp; LIVE CLOCKS" FontSize="9.5" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="TxtGpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#34D399" Margin="0,6,0,3" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtGpuClocks" Text="Core: -- | Mem: --" FontSize="11.5" Foreground="#D4D4D8" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtGpuTempPl" Text="Power: -- | Temp: --" FontSize="10.5" Foreground="#71717A" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Border>
 
             <!-- RAM & Storage Card -->
             <Border Grid.Column="4" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock x:Name="LblRamHdr" Text="MEMORY &amp; SENSORS" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
-                    <TextBlock x:Name="TxtRamTotal" Text="-- GB RAM" FontSize="13.5" FontWeight="Bold" Foreground="#818CF8" Margin="0,5,0,3" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="TxtRamFree" Text="Free: -- GB" FontSize="11.5" Foreground="#A1A1AA"/>
-                    <TextBlock x:Name="TxtStorage" Text="SSD/NVMe: Checking..." FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
+                    <TextBlock x:Name="LblRamHdr" Text="MEMORY &amp; SENSORS" FontSize="9.5" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="TxtRamTotal" Text="-- GB RAM" FontSize="13.5" FontWeight="Bold" Foreground="#818CF8" Margin="0,6,0,3" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtRamFree" Text="Free: -- GB" FontSize="11.5" Foreground="#D4D4D8" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtStorage" Text="SSD/NVMe: Checking..." FontSize="10.5" Foreground="#71717A" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Border>
 
             <!-- Network & Anti-Cheat Card -->
             <Border Grid.Column="6" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock x:Name="LblNetHdr" Text="NETWORK &amp; ANTI-CHEAT" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
-                    <TextBlock x:Name="TxtNetSummary" Text="Detecting NIC..." FontSize="13.5" FontWeight="Bold" Foreground="#F4F4F5" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="TxtTcpStatus" Text="TCP: -- | Loopback Safe: --" FontSize="11.5" Foreground="#A1A1AA"/>
-                    <TextBlock x:Name="TxtSecurity" Text="VBS/HVCI: -- | Defender: --" FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
+                    <TextBlock x:Name="LblNetHdr" Text="NETWORK &amp; ANTI-CHEAT" FontSize="9.5" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="TxtNetSummary" Text="Detecting NIC..." FontSize="13.5" FontWeight="Bold" Foreground="#F4F4F5" Margin="0,6,0,3" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtTcpStatus" Text="TCP: -- | Loopback Safe: --" FontSize="11.5" Foreground="#D4D4D8" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtSecurity" Text="VBS/HVCI: -- | Defender: --" FontSize="10.5" Foreground="#71717A" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </Border>
         </Grid>
 
-        <!-- ROW 2: Master 1-Click Action Bar (Centerpiece) -->
-        <Border Grid.Row="2" Style="{StaticResource Card}" BorderBrush="#312E81" Padding="14,10" Margin="0,0,0,12">
-            <DockPanel>
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2" Style="{StaticResource HeroBtn}" Margin="0,0,10,0"/>
-                    <Button x:Name="BtnCustomize" Content="Customize (13/14)" Style="{StaticResource ActionBtn}" Margin="0,0,12,0"
-                            ToolTip="All default optimal modules are enabled; click to inspect or toggle any module."/>
-                    <TextBlock x:Name="LblActionHint" Text="Auto-backups first | 100% Reversible | Audio &amp; Anti-Cheat Untouched" Foreground="#71717A" FontSize="11.5" VerticalAlignment="Center"/>
-                </StackPanel>
+        <!-- ROW 2: Master 1-Click Action Bar (Dead-Center Middle: Left = Rescan/Revert | Center = 1-Click Hero | Right = Customize) -->
+        <Border Grid.Row="2" Style="{StaticResource Card}" BorderBrush="#4338CA" BorderThickness="1.2" Background="#12121D" Padding="18,13" Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
 
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button x:Name="BtnRescan" Content="Rescan" Style="{StaticResource ActionBtn}" Margin="0,0,8,0"/>
-                    <Button x:Name="BtnRevertAll" Content="Factory Revert All" Style="{StaticResource ActionBtn}" Foreground="#FBBF24" BorderBrush="#52401E"
+                <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Button x:Name="BtnRescan" Content="Rescan" Style="{StaticResource ActionBtn}" Height="36" Margin="0,0,8,0"/>
+                    <Button x:Name="BtnRevertAll" Content="Factory Revert All" Style="{StaticResource ActionBtn}" Height="36" Foreground="#FBBF24" BorderBrush="#52401E"
                             ToolTip="Restores every Windows, service, task, network &amp; GPU setting from baseline_backup.json"/>
                 </StackPanel>
-            </DockPanel>
+
+                <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2" Style="{StaticResource HeroBtn}"
+                            MinWidth="350" Height="42" Padding="28,0" FontSize="14" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="LblActionHint" Text="Includes Native Persistent NVIDIA Auto-OC  |  Auto-backups first  |  100% Reversible" Foreground="#A1A1AA" FontSize="11" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="BtnCustomize" Content="Customize (14/15)" Style="{StaticResource ActionBtn}" Height="36"
+                            ToolTip="All default optimal modules (including Native NVIDIA Auto-OC) are enabled; click to customize."/>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <!-- ROW 3: Left = Live Checklist + Activity Log | Right = Intelligent NVIDIA Auto-OC + Match Tools -->
         <Grid Grid.Row="3" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.65*"/>
+                <ColumnDefinition Width="1.7*"/>
                 <ColumnDefinition Width="12"/>
                 <ColumnDefinition Width="1*"/>
             </Grid.ColumnDefinitions>
@@ -3221,9 +3454,9 @@ $script:WpfXaml = @"
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="1.22*"/>
+                        <RowDefinition Height="1.32*"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="0.88*"/>
+                        <RowDefinition Height="0.78*"/>
                     </Grid.RowDefinitions>
 
                     <!-- Clean 2-Tab Switcher (Windows 11 Audit | Penalty Software - only shown when installed!) -->
@@ -3236,8 +3469,9 @@ $script:WpfXaml = @"
                                 ToolTip="Opens Windows Installed Apps so YOU can decide what to uninstall (WinCS2Lab never uninstalls your custom software automatically)"/>
                     </DockPanel>
 
-                    <ListBox x:Name="LstChecklist" Grid.Row="1" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1"
-                             Foreground="#E4E4E7" FontFamily="Consolas" FontSize="11.5" Padding="6"
+                    <ListBox x:Name="LstChecklist" Grid.Row="1" Background="#0A0A0E" BorderBrush="#27272A" BorderThickness="1"
+                             Foreground="#E4E4E7" FontFamily="Consolas" FontSize="11.3" Padding="4"
+                             ItemContainerStyle="{StaticResource AuditItemStyle}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
 
                     <Grid x:Name="PanelBloat" Grid.Row="1" Visibility="Collapsed">
@@ -3245,17 +3479,18 @@ $script:WpfXaml = @"
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <Border Grid.Row="0" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1" CornerRadius="7" Padding="9,6" Margin="0,0,0,6">
+                        <Border Grid.Row="0" Background="#0A0A0E" BorderBrush="#27272A" BorderThickness="1" CornerRadius="7" Padding="9,6" Margin="0,0,0,6">
                             <TextBlock x:Name="TxtBloatSummary" Text="Scanning installed &amp; running FPS-draining apps..." FontSize="11" Foreground="#FBBF24" FontFamily="Consolas" TextWrapping="Wrap"/>
                         </Border>
-                        <ListBox x:Name="LstBloat" Grid.Row="1" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1"
-                                 Foreground="#E4E4E7" FontFamily="Consolas" FontSize="11.2" Padding="6"
+                        <ListBox x:Name="LstBloat" Grid.Row="1" Background="#0A0A0E" BorderBrush="#27272A" BorderThickness="1"
+                                 Foreground="#E4E4E7" FontFamily="Consolas" FontSize="11.2" Padding="4"
+                                 ItemContainerStyle="{StaticResource AuditItemStyle}"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
                     </Grid>
 
-                    <TextBlock x:Name="LblLogHdr" Grid.Row="2" Text="LIVE EXECUTION LOG" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,10,0,6"/>
+                    <TextBlock x:Name="LblLogHdr" Grid.Row="2" Text="LIVE EXECUTION LOG" FontSize="9.5" FontWeight="Bold" Foreground="#71717A" Margin="0,10,0,6"/>
 
-                    <TextBox x:Name="TxtLog" Grid.Row="3" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1"
+                    <TextBox x:Name="TxtLog" Grid.Row="3" Background="#0A0A0E" BorderBrush="#27272A" BorderThickness="1"
                              Foreground="#A1A1AA" FontFamily="Consolas" FontSize="11.2" Padding="8"
                              IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
                 </Grid>
@@ -3264,46 +3499,38 @@ $script:WpfXaml = @"
             <!-- Right Column: Smart NVIDIA Auto-OC + Match-Day Utilities -->
             <Grid Grid.Column="2">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="1.15*"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="12"/>
-                    <RowDefinition Height="1*"/>
+                    <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
                 <!-- Intelligent NVIDIA Auto-OC Panel -->
                 <Border Grid.Row="0" Style="{StaticResource Card}" BorderBrush="#1E3A2F">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-
-                        <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                            <TextBlock x:Name="LblOcTitle" Text="SMART NVIDIA 1-CLICK AUTO-OC" FontSize="10.5" FontWeight="Bold" Foreground="#34D399"/>
-                            <TextBlock x:Name="LblOcOnly" Text="NVIDIA ONLY" FontSize="10" FontWeight="Bold" Foreground="#71717A" HorizontalAlignment="Right"/>
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock x:Name="LblOcTitle" Text="SMART NVIDIA 1-CLICK AUTO-OC" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
+                            <TextBlock x:Name="LblOcOnly" Text="NVIDIA ONLY" FontSize="9.5" FontWeight="Bold" Foreground="#71717A" HorizontalAlignment="Right"/>
                         </DockPanel>
 
-                        <StackPanel Grid.Row="1" VerticalAlignment="Center">
-                            <Border Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="11,10">
-                                <StackPanel>
-                                    <TextBlock x:Name="TxtOcMatched" Text="Matched GPU: Detecting..." FontSize="12.5" FontWeight="Bold" Foreground="#F4F4F5"/>
-                                    <TextBlock x:Name="TxtOcCurve" Text="Safe Curve: --" FontSize="12" FontWeight="SemiBold" Foreground="#34D399" FontFamily="Consolas" Margin="0,4,0,3"/>
-                                    <TextBlock x:Name="TxtOcNote" Text="Stock voltage only. Auto-installs MSI Afterburner, applies OC, closes it (0% polling) &amp; persists silently at logon." FontSize="11" Foreground="#A1A1AA" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TxtAbStatus" Text="Afterburner: Checking..." FontSize="11" Foreground="#71717A" Margin="0,6,0,0"/>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
+                        <Border Background="#0A0A0E" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock x:Name="TxtOcMatched" Text="Matched GPU: Detecting..." FontSize="12.5" FontWeight="Bold" Foreground="#F4F4F5" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="TxtOcCurve" Text="Safe Curve: --" FontSize="12" FontWeight="SemiBold" Foreground="#34D399" FontFamily="Consolas" Margin="0,4,0,4"/>
+                                <TextBlock x:Name="TxtOcNote" Text="Native NVIDIA Driver (NVML). Stock voltage only; persistent at boot with ZERO MSI Afterburner open or on startup." FontSize="11" Foreground="#A1A1AA" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="TxtAbStatus" Text="Engine: Checking..." FontSize="10.5" Foreground="#71717A" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
 
-                        <Grid Grid.Row="2">
+                        <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1.5*"/>
                                 <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="1*"/>
                             </Grid.ColumnDefinitions>
-                            <Button x:Name="BtnSmartOc" Grid.Column="0" Content="1-Click Auto-OC GPU" Style="{StaticResource NvidiaBtn}"/>
-                            <Button x:Name="BtnRevertOc" Grid.Column="2" Content="Stock GPU" Style="{StaticResource ActionBtn}" Foreground="#FBBF24" BorderBrush="#52401E"/>
+                            <Button x:Name="BtnSmartOc" Grid.Column="0" Content="1-Click Auto-OC GPU" Style="{StaticResource NvidiaBtn}" Height="36"/>
+                            <Button x:Name="BtnRevertOc" Grid.Column="2" Content="Stock GPU" Style="{StaticResource ActionBtn}" Height="36" Foreground="#FBBF24" BorderBrush="#52401E"/>
                         </Grid>
-                    </Grid>
+                    </StackPanel>
                 </Border>
 
                 <!-- Match-Day Tools Panel -->
@@ -3313,15 +3540,15 @@ $script:WpfXaml = @"
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock x:Name="LblMatchHdr" Grid.Row="0" Text="MATCH-DAY UTILITIES" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,7"/>
+                        <TextBlock x:Name="LblMatchHdr" Grid.Row="0" Text="MATCH-DAY UTILITIES" FontSize="9.5" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,10"/>
                         <StackPanel Grid.Row="1" VerticalAlignment="Center">
-                            <Button x:Name="BtnSteamAffinity" Content="Launch Steam (No Core 0 Affinity)" Style="{StaticResource ActionBtn}" Padding="12,7" Background="#1E1B4B" BorderBrush="#6366F1" Margin="0,0,0,6"
+                            <Button x:Name="BtnSteamAffinity" Content="Launch Steam (No Core 0 Affinity)" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Background="#1E1B4B" BorderBrush="#6366F1" Margin="0,0,0,8"
                                     ToolTip="Cleanly restarts Steam without CPU 0 &amp; 1 so CS2 inherits clean non-Core-0 affinity with FACEIT AC"/>
-                            <Button x:Name="BtnMatchMode" Content="CS2 Match Mode (Stop Sensors/Browsers + RAM)" Style="{StaticResource ActionBtn}" Padding="12,7" Margin="0,0,0,6"
+                            <Button x:Name="BtnMatchMode" Content="CS2 Match Mode (Stop Sensors/Browsers + RAM)" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Margin="0,0,0,8"
                                     ToolTip="Closes heavy browsers &amp; hardware sensor-polling tools (HWiNFO/RTSS/Overwolf) and trims idle working sets while keeping Steam, FACEIT AC, TS3 &amp; Discord running"/>
-                            <Button x:Name="BtnCleanCaches" Content="Clean GPU Shader &amp; Temp Caches" Style="{StaticResource ActionBtn}" Padding="12,7" Margin="0,0,0,6"
+                            <Button x:Name="BtnCleanCaches" Content="Clean GPU Shader &amp; Temp Caches" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Margin="0,0,0,8"
                                     ToolTip="Safely clears NVIDIA DXCache/GLCache, DirectX D3DSCache &amp; Temp without touching Steam/CS2 configs"/>
-                            <Button x:Name="BtnOpenJitterLab" Content="Launch WinJitterLab (60Hz Ping &amp; Bufferbloat)" Style="{StaticResource ActionBtn}" Padding="12,7" Background="#082F49" BorderBrush="#38BDF8" Foreground="#BAE6FD"
+                            <Button x:Name="BtnOpenJitterLab" Content="Launch WinJitterLab (60Hz Ping &amp; Bufferbloat)" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Background="#082F49" BorderBrush="#38BDF8" Foreground="#BAE6FD"
                                     ToolTip="Opens companion tool WinJitterLab to test live 60Hz ping/jitter, 3-phase bufferbloat &amp; FACEIT/Valve server routes"/>
                         </StackPanel>
                     </Grid>
@@ -3423,6 +3650,9 @@ $script:CustomizeXaml = @"
 
                     <CheckBox x:Name="OptNvidiaDrs" Content="NVIDIA Driver Profile (NVAPI DRS for cs2.exe - Reflex-Safe)" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Max Performance, Uncapped FPS, Unlimited Shader Cache, VSync Off &amp; High-Perf Texture Quality for cs2.exe (omits Ultra Low Latency so in-game Reflex works cleanly; auto-skipped on AMD/Intel)." Style="{StaticResource OptSub}"/>
+
+                    <CheckBox x:Name="OptSmartGpuOc" Content="Smart Persistent NVIDIA GPU Auto-OC (Native Driver NVML - Zero Afterburner)" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Auto-matches your exact NVIDIA GPU's safe stock-voltage OC curve and applies it directly via the NVIDIA driver (nvml.dll). Persists cleanly across every reboot via silent SYSTEM task with ZERO MSI Afterburner open or starting with Windows (auto-skipped on AMD/Intel)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptNetworkBbr2" Content="Low-Jitter Ethernet + MSI-X High Priority + Safe Win11 BBRv2" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Low-jitter NIC properties, MSI-X High Priority, TX/RX=512, ms_pacer &amp; UDP URO/USO off, Safe BBRv2 + 6 loopback tests, plus minimal/PC-dependent AFD &amp; TcpNoDelay keys." Style="{StaticResource OptSub}"/>
@@ -3529,8 +3759,7 @@ function Start-WinCS2LabGui {
             $ctl.LblOcTitle.Text        = 'AUTO-OC NVIDIA EN 1 CLIC'
             $ctl.LblOcOnly.Text         = 'SOLO NVIDIA'
             $ctl.LblMatchHdr.Text       = 'UTILIDADES DE PARTIDA'
-            $ctl.LblActionHint.Text     = 'Copia autom\u00E1tica | 100% Reversible | Audio y Anti-Cheat intactos'
-            $ctl.LblActionHint.Text     = & $u $ctl.LblActionHint.Text
+            $ctl.LblActionHint.Text     = & $u 'Incluye Auto-OC NVIDIA Nativo Persistente | Copia autom\u00E1tica | 100% Reversible'
             $ctl.BtnTabAudit.Content    = & $u 'Auditor\u00EDa Windows 11 (12)'
             $ctl.BtnOpenUninstall.Content = 'Abrir Desinstalar Apps'
             $ctl.BtnSmartOc.Content     = 'Auto-OC GPU (1 Clic)'
@@ -3556,7 +3785,7 @@ function Start-WinCS2LabGui {
             $ctl.LblOcTitle.Text        = 'SMART NVIDIA 1-CLICK AUTO-OC'
             $ctl.LblOcOnly.Text         = 'NVIDIA ONLY'
             $ctl.LblMatchHdr.Text       = 'MATCH-DAY UTILITIES'
-            $ctl.LblActionHint.Text     = 'Auto-backups first | 100% Reversible | Audio & Anti-Cheat Untouched'
+            $ctl.LblActionHint.Text     = 'Includes Native Persistent NVIDIA Auto-OC | Auto-backups first | 100% Reversible'
             $ctl.BtnTabAudit.Content    = 'Windows 11 Audit (12)'
             $ctl.BtnOpenUninstall.Content = 'Open Uninstall Apps'
             $ctl.BtnSmartOc.Content     = '1-Click Auto-OC GPU'
@@ -3595,6 +3824,7 @@ function Start-WinCS2LabGui {
         'Get-SteamAndCs2Paths','Get-ActiveEthernetAdapter','Test-WifiIsActive','Get-AfterburnerExePath',
         'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-FpsDrainSoftwareAudit','Get-SteamShortcutPaths','Get-Cs2VideoAdvisory','Get-SystemAuditSnapshot',
         'Test-LoopbackTcp','Wait-NicUp','Get-PowerCfgAcIndex','Resolve-NicEnumValue','Invoke-OptimizeCs2VideoConfig','Invoke-ConfigureSteamNoCore0Default','Invoke-ApplyNvidiaDrsCs2Profile','Set-Win11PowerOverlay','Get-Win11PowerOverlay','Save-BaselineOnce',
+        'Clear-AfterburnerAutoStart','Invoke-ApplyNvmlGpuOc',
         'Invoke-FullCs2OptimizeAction','Invoke-FactoryRevertAction',
         'Invoke-SmartNvidiaOverclockAction','Invoke-RevertNvidiaOverclockAction',
         'Invoke-LaunchSteamNoCore0Action','Invoke-MatchModeAction','Invoke-CleanCachesAction'
@@ -3649,10 +3879,9 @@ function Start-WinCS2LabGui {
             $p = $s.Gpu.OcProfile
             $ctl.TxtOcMatched.Text = "Detected: $($p.MatchedModel)"
             $ctl.TxtOcCurve.Text = "+$($p.CoreMHz) MHz Core  |  +$($p.MemMHz) MHz Mem  |  $($p.PowerLimit)% PL"
-            $ctl.TxtOcNote.Text = "$($p.Note). Stock voltage only; closes Afterburner after apply (0% overhead)."
-            $abState = if ($s.Gpu.AfterburnerExe) { 'Installed' } else { 'Auto-installs via winget on click' }
-            $taskState = if ($s.Gpu.OcTaskRegistered) { 'Logon OC Active' } else { 'Logon OC Off' }
-            $ctl.TxtAbStatus.Text = "Afterburner: $abState  |  $taskState"
+            $ctl.TxtOcNote.Text = "$($p.Note). Native NVIDIA Driver (NVML) - zero MSI Afterburner open or on startup; persistent at boot."
+            $taskState = if ($s.Gpu.OcTaskRegistered) { 'Persistent Boot OC Active' } else { 'Boot OC Off (Included in 1-Click)' }
+            $ctl.TxtAbStatus.Text = "Engine: Native NVML (0% overhead)  |  $taskState"
             $ctl.BtnSmartOc.IsEnabled = (-not $state.Busy)
             $ctl.BtnRevertOc.IsEnabled = (-not $state.Busy)
         } else {
@@ -3796,6 +4025,7 @@ function Start-WinCS2LabGui {
             $dlg.FindName('OptRamKernelMsi').Content  = 'RAM, Temporizador Kernel, MMCSS, PCIe MSI y Exclusiones Defender'
             $dlg.FindName('OptServicesAndTasks').Content = 'Servicios Seguros y Tareas Programadas con Picos de CPU'
             $dlg.FindName('OptNvidiaDrs').Content     = 'Perfil Driver NVIDIA (NVAPI DRS para cs2.exe - Reflex Seguro)'
+            $dlg.FindName('OptSmartGpuOc').Content    = 'Auto-OC GPU NVIDIA Persistente (Driver Nativo NVML - Sin Afterburner)'
             $dlg.FindName('OptNetworkBbr2').Content   = 'Ethernet Bajo Jitter + MSI-X Prioridad Alta + Win11 BBRv2 Seguro'
             $dlg.FindName('OptCloudflareDns').Content = 'DNS Cloudflare IPv4 e IPv6 (1.1.1.1 / 1.0.0.1)'
             $dlg.FindName('OptCleanShaderCaches').Content = & $u 'Limpiar Todos los Shaders (DirectX, NVIDIA/AMD/Intel y CS2 730)'
@@ -3823,6 +4053,7 @@ function Start-WinCS2LabGui {
             RamKernelMsi      = $dlg.FindName('OptRamKernelMsi')
             ServicesAndTasks  = $dlg.FindName('OptServicesAndTasks')
             NvidiaDrs         = $dlg.FindName('OptNvidiaDrs')
+            SmartGpuOc        = $dlg.FindName('OptSmartGpuOc')
             NetworkBbr2       = $dlg.FindName('OptNetworkBbr2')
             CloudflareDns     = $dlg.FindName('OptCloudflareDns')
             CleanShaderCaches = $dlg.FindName('OptCleanShaderCaches')
