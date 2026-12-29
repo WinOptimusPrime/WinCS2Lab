@@ -58,7 +58,7 @@ Let's be completely upfront about what to expect:
     <td width="50%" valign="top">
       <h3>CPU, Power &amp; Zero-Wake Latency</h3>
       <ul>
-        <li><strong>AMD Ryzen / X3D &amp; Intel Hybrid Aware:</strong> Activates native Windows <code>Balanced</code> so AMD PPM / V-Cache &amp; Intel Thread Director work properly</li>
+        <li><strong>AMD Ryzen / X3D &amp; Intel Hybrid Aware:</strong> Activates native Windows <code>Balanced</code> + Windows 11 <strong>Best Performance</strong> power overlay so AMD PPM / V-Cache &amp; Intel Thread Director work properly</li>
         <li>Sets Disk Turn Off, NVMe Primary &amp; Secondary Idle, AHCI LPM, Wake Timers, PCIe ASPM &amp; USB Selective Suspend to <code>0</code></li>
         <li>Disables USB power saving on all USB Root Hubs &amp; gaming peripherals dynamically</li>
         <li>Auto-creates <strong>Launch_Steam_CS2_NoCore0.bat</strong> on your Desktop (excludes Core 0 / CPU 0 &amp; 1 for maximum 1% lows with FACEIT AC)</li>
@@ -88,7 +88,7 @@ Let's be completely upfront about what to expect:
       <h3>Low-Jitter Network &amp; Safe Win11 BBRv2</h3>
       <ul>
         <li><strong>100% Network Parity with WinJitterLab:</strong> Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, Power Saving, LSOv2, RSC, ARP/NS Offload, Wake-on-LAN, Priority/VLAN (when unused), OS Power Management &amp; <code>ms_pacer</code> while keeping HW Checksums ON</li>
-        <li>Sets optimal <code>TX=512 / RX=512</code>, High NIC IRQ priority, <code>PowerDownPll=0</code>, <code>PnPCapabilities=24</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS</li>
+        <li>Sets optimal <code>TX=512 / RX=512</code>, NIC <strong>MSI-X Mode &amp; High IRQ Priority</strong>, <code>PowerDownPll=0</code>, <code>PnPCapabilities=24</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS</li>
         <li><strong>Safe BBRv2 + Kernel Pacing (<code>always</code>):</strong> Disables IPv4/IPv6 <code>loopbacklargemtu</code> first, runs <strong>6 live loopback stress tests</strong>, and auto-rolls back to CUBIC if anything fails</li>
       </ul>
     </td>
