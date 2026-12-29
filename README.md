@@ -49,9 +49,8 @@ Before changing a single setting, WinCS2Lab automatically creates a **Windows Sy
 - Trims **21 verified safe non-essential background services** (`SysMain`, `DusmSvc`, `DPS`, `WdiSystemHost`, `PcaSvc`, `InventorySvc`, `TrkWks`, `whesvc`, `DisplayEnhancementService`, `SSDPSRV`, `lmhosts` -> `Disabled`; `StiSvc`, `edgeupdate`, `WpnService`, `DsSvc`, `ShellHWDetection`, `RasMan`, `SstpSvc`, `LanmanServer` -> `Manual`; `WlanSvc` & `RmSvc` -> `Manual` **only** when on wired Ethernet with Wi-Fi disconnected).
 - Disables **43 verified periodic telemetry, flighting, diagnostic, and maintenance scheduled tasks** that cause mid-match CPU/frametime spikes.
 
-### 5. NVIDIA Driver Profile (NVAPI DRS) & Unused HDMI Audio
+### 5. NVIDIA Driver Profile (NVAPI DRS)
 - Backs up NVIDIA DRS once, then tunes the `cs2.exe` profile: **Power Management = Prefer Maximum Performance**, **Max Frame Rate = Uncapped (`0`)**, **Shader Cache Size = Unlimited**, **VSync = Off**.
-- Optionally disables unused **NVIDIA HDMI/DP Audio** (`VEN_10DE`) **only** when another active audio device (headset/USB DAC/speakers) is detected so monitor-audio users never lose sound.
 
 ### 6. Low-Jitter Ethernet & Safe Windows 11 BBRv2
 - Disables NIC `Interrupt Moderation`, `Flow Control`, `EEE`, `Advanced EEE`, `Green Ethernet`, `GigaLite`, `Power Saving`, `LSOv2 (v4/v6)`, and `RSC (v4/v6)` while keeping hardware Checksum Offloads enabled; disables `ms_lldp`, `ms_lltdio`, `ms_rspndr`, and `ms_pacer`.
