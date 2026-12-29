@@ -355,6 +355,7 @@
       <div class="nav-links">
         <a href="#optimizations" class="hide-sm">Optimizations</a>
         <a href="#nvidia-oc" class="hide-sm">NVIDIA Auto-OC</a>
+        <a href="#bios-guide" class="hide-sm">BIOS Guide</a>
         <a href="#faq" class="hide-sm">FAQ &amp; Safety</a>
         <a href="https://github.com/WinOptimusPrime/WinJitterLab" target="_blank" rel="noopener" class="hide-sm">WinJitterLab</a>
         <a href="https://github.com/WinOptimusPrime/WinCS2Lab" target="_blank" rel="noopener" class="gh-btn">
@@ -583,6 +584,38 @@
             </thead>
             <tbody id="gpuTableBody"></tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Minimalistic BIOS Guide (EXPO/XMP, PBO & RAM Timings) -->
+    <section id="bios-guide">
+      <div class="sec-eyebrow">HARDWARE FIRST &middot; WHAT WINDOWS TOOLS CANNOT TOUCH</div>
+      <h2>Minimalistic BIOS Checklist (EXPO / XMP, PBO &amp; RAM Timings)</h2>
+      <p class="sec-desc">Windows scripts cannot change BIOS settings — yet enabling EXPO/XMP, PBO, and tightening RAM secondary timings is one of the <strong>largest real FPS &amp; 1% low levers</strong> in CS2.</p>
+
+      <div class="bento">
+        <div class="b-card span-6">
+          <div class="b-tag"><i></i>4-Step Essential BIOS Setup</div>
+          <h3>The Baseline Every Enthusiast PC Needs</h3>
+          <ul>
+            <li><strong>Update BIOS &amp; Chipset:</strong> Flash the latest stable BIOS (newer AGESA / Intel microcode lowers latency).</li>
+            <li><strong>Enable EXPO (AMD) / XMP (Intel):</strong> Never run RAM at stock JEDEC speeds (WinCS2Lab's audit flags this automatically).</li>
+            <li><strong>Enable Resizable BAR &amp; Above 4G Decoding:</strong> Free GPU/VRAM efficiency on modern cards.</li>
+            <li><strong>AMD PBO + Curve Optimizer:</strong> Enable PBO and start with a conservative negative CO offset (<code>-10</code> to <code>-15</code>), then verify stability in OCCT / CoreCycler so clocks don't stretch.</li>
+          </ul>
+        </div>
+
+        <div class="b-card span-6">
+          <div class="b-tag green"><i></i>RAM Timings &amp; PBO Resources</div>
+          <h3>Curated Guides &amp; Videos (Biggest Untapped P1 Gain)</h3>
+          <p>Stock EXPO/XMP leaves secondary timings (<code>tREFI</code>, <code>tRFC</code>, <code>tRRDS/L</code>, <code>tFAW</code>) very loose. Always stress-test with TestMem5 / OCCT / Karhu after tuning.</p>
+          <ul>
+            <li><a href="https://www.youtube.com/watch?v=dlYxmRcdLVw" target="_blank" rel="noopener"><strong>Buildzoid (YouTube):</strong> Easy Memory Timings for Hynix DDR5 with Ryzen</a></li>
+            <li><a href="https://github.com/integralfx/MemTestHelper/blob/oc-guide/DDR4%20OC%20Guide.md" target="_blank" rel="noopener"><strong>integralfx (GitHub):</strong> Complete DDR4 Overclocking &amp; Timing Bible</a></li>
+            <li><a href="https://www.youtube.com/watch?v=FaOYYHNGlLs" target="_blank" rel="noopener"><strong>Optimum (YouTube):</strong> Ryzen PBO2 &amp; Curve Optimizer Undervolt Guide</a></li>
+            <li><a href="https://skatterbencher.com/2024/11/06/skatterbencher-82-ryzen-7-9800x3d-overclocked-to-5750-mhz/" target="_blank" rel="noopener"><strong>SkatterBencher:</strong> Ryzen 9800X3D PBO / Curve Shaper</a> &middot; <a href="https://skatterbencher.com/2023/04/05/skatterbencher-60-amd-ryzen-7-7800x3d-overclocked-to-5400-mhz/" target="_blank" rel="noopener">7800X3D Guide</a></li>
+          </ul>
         </div>
       </div>
     </section>
