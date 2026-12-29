@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    WinCS2Lab v1.9.0 - Windows 11 CS2 Enthusiast Fine-Tuning, Steam Optimization, Penalty Software Audit & Smart NVIDIA Auto-OC Suite
+    WinCS2Lab v2.0.0 - Windows 11 CS2 Enthusiast Fine-Tuning, Steam Optimization, Penalty Software Audit & Smart NVIDIA Auto-OC Suite
     Run directly from PowerShell (Administrator recommended):
         irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 
@@ -17,27 +17,28 @@
     Includes:
       - Auto-hardware & CS2 discovery (CPU/X3D/Hybrid, GPU, RAM EXPO/XMP speed, NVMe, Steam/cs2.exe, NIC)
       - 1-Click Full CS2 Optimize:
-          * CPU-intelligent Power Plan (native Balanced for AMD Ryzen/X3D & Intel Hybrid)
+          * CPU-intelligent Power Plan (native Balanced + Best Performance Overlay for AMD Ryzen/X3D & Intel Hybrid)
           * NVMe / Disk / AHCI / Wake Timers / PCIe ASPM / USB Selective Suspend & Hub Power Saving OFF
-          * Mouse Zero-Acceleration (Pointer Precision OFF) & StickyKeys/FilterKeys Popup OFF
-          * Display MPO ON, CS2 Fullscreen AppCompat cleanup, DirectX Flip-Model & High-Perf GPU
-          * Game Mode ON, Game Bar & DVR OFF, DWM Transparency OFF, Widgets/Bing/Copilot OFF
+          * Mouse Zero-Acceleration (Pointer Precision OFF), crisp Keyboard repeat & StickyKeys/FilterKeys OFF
+          * Display MPO ON, HAGS ON, CS2 Fullscreen AppCompat cleanup, DirectX Flip-Model + VRR merge & High-Perf GPU
+          * Game Mode ON, Game Bar & DVR OFF, DWM Transparency OFF, Widgets/Bing/Copilot/AI/Recall & Edge Bg OFF
+          * Steam Client WebView low-overhead tuning (GPUAccel/H264/SmoothScroll OFF; Shift+Tab intact)
           * Safe Windows 11 bloatware & Recall cleanup (keeps Store, Xbox, OneDrive, Outlook safe)
           * RAM & Kernel (DisablePagingExecutive, MMAgent/MemoryCompression, EnablePrefetcher=0, LongPaths)
-          * GlobalTimerResolutionRequests=1, PowerThrottlingOff=1, MMCSS Games priority, HD Audio MSI Mode
-          * Prevent background Device Metadata polling & silent BitLocker auto-encryption
-          * 21 safe non-essential services + 43 verified periodic telemetry/CPU-spike scheduled tasks
+          * GlobalTimerResolutionRequests=1, PowerThrottlingOff=1, MMCSS Games priority
+          * Hardware-safe PCIe MSI Mode across GPU, USB xHCI, NIC & HD Audio (only where MSI key already exists)
+          * 30 safe non-essential services + 54 verified periodic telemetry/CPU-spike scheduled tasks + 90+ policies
           * Targeted Windows Defender exclusions for CS2 & FACEIT (Real-Time Protection stays 100% ON)
-          * NVIDIA DRS CS2 profile (Prefer Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off)
-          * Low-Jitter Ethernet NIC profile + OS UDP URO/USO OFF + AFD 1500 + Safe Win11 BBRv2
+          * NVIDIA DRS CS2 profile (Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off, High-Perf Texture; Reflex-safe)
+          * Vendor-agnostic Low-Jitter Ethernet NIC profile (TX/RX=512) + OS UDP URO/USO OFF + AFD 1500 + Safe BBRv2
             with IPv4/IPv6 loopbacklargemtu=disable + 6 live loopback stress tests & auto-rollback
-      - Live Hardware Sensor-Polling Detector (flags HWiNFO/Afterburner/RTSS/iCUE/Overwolf polling spikes)
+      - Live Penalty Software Scanner (shown only when installed) + Read-Only CS2 cs2_video.txt AO/HDR advisory
       - 1-Click Intelligent NVIDIA GPU Auto-Overclock (strictly NVIDIA; skips AMD/Intel GPUs):
           * Auto-matches safe stock-voltage CS2 OC curve for 30+ RTX 50 / 40 / 30 / 20 / GTX 16 & Laptop GPUs
           * Auto-installs MSI Afterburner silently via winget if missing (0% background polling after apply)
           * Dynamically builds exact PCI profile .cfg, applies Profile1, closes Afterburner, persists at logon
       - Built-in Match-Day Utilities: Launch Steam No-Core-0 (+ Desktop shortcut), CS2 Match Mode, Clean Caches
-      - Automatic System Restore Point + JSON baseline backup + 1-Click Full Factory Revert
+      - Automatic System Restore Point + Full JSON baseline backup + 1-Click Factory Revert (including DRS & AC power)
 
 .NOTES
     License: MIT
@@ -55,7 +56,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$script:Version    = '1.9.0'
+$script:Version    = '2.0.0'
 $script:DataDir    = Join-Path $env:USERPROFILE 'WinCS2Lab'
 $script:BackupPath = Join-Path $script:DataDir 'baseline_backup.json'
 $script:DrsBakDir  = Join-Path $script:DataDir 'nvidia_drs_backup'
@@ -672,17 +673,20 @@ function Get-SystemAuditSnapshot {
         Where-Object { $_.InstanceName -match 'USB\\ROOT_HUB|HID\\VID_|USB\\VID_' })
     $usbStillOn = @($usbDevs | Where-Object { $_.Enable -eq $true }).Count
 
-    # Display MPO, DirectX, Game Mode
+    # Display MPO, HAGS (Win11 default ON when absent or 2; 1 = explicitly disabled), DirectX Flip-Model + VRR, Game Mode
     $otm = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' -Name 'OverlayTestMode' -ErrorAction SilentlyContinue
     $mpoEnabled = ($null -eq $otm)
+    $gfxDrv = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -Name 'HwSchMode' -ErrorAction SilentlyContinue
+    $hagsOn = ($null -eq $gfxDrv -or $gfxDrv.HwSchMode -ne 1)
     $gb  = Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue
     $dvr = Get-ItemProperty 'HKCU:\System\GameConfigStore' -ErrorAction SilentlyContinue
     $dx  = Get-ItemProperty 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' -ErrorAction SilentlyContinue
     $gameModeOk = ($gb.AllowAutoGameMode -eq 1 -and $gb.AutoGameModeEnabled -eq 1)
     $flipModelOk = ($dx.DirectXUserGlobalSettings -match 'SwapEffectUpgradeEnable=1')
+    $vrrOptOk    = ($dx.DirectXUserGlobalSettings -match 'VRROptimizeEnable=1')
     $cs2GpuPrefOk = if ($cs2.Cs2Exe) { ($dx.($cs2.Cs2Exe) -match 'GpuPreference=2') } else { $true }
 
-    # RAM, Kernel, MMCSS, Audio MSI
+    # RAM, Kernel, MMCSS, PCIe MSI (GPU, USB xHCI, NIC & HD Audio)
     $mmReg   = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' -ErrorAction SilentlyContinue
     $kernReg = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel' -ErrorAction SilentlyContinue
     $ptReg   = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' -ErrorAction SilentlyContinue
@@ -696,18 +700,28 @@ function Get-SystemAuditSnapshot {
     }
     $ramKernOk = ($kernReg.GlobalTimerResolutionRequests -eq 1 -and $ptReg.PowerThrottlingOff -eq 1 -and $netThrotOff)
 
-    $hdAudioTotal = 0; $hdAudioMsi = 0
+    $pciMsiTotal = 0; $pciMsiOn = 0
     Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\PCI' -ErrorAction SilentlyContinue | ForEach-Object {
         foreach ($inst in (Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue)) {
             $p = Get-ItemProperty $inst.PSPath -ErrorAction SilentlyContinue
-            if ($p.DeviceDesc -match 'High Definition Audio') {
-                $hdAudioTotal++
+            $cg = [string]$p.ClassGUID; $sv = [string]$p.Service; $dd = [string]$p.DeviceDesc
+            $isTarget = (
+                $cg -ieq '{4d36e968-e325-11ce-bfc1-08002be10318}' -or
+                $cg -ieq '{4d36e972-e325-11ce-bfc1-08002be10318}' -or
+                $sv -match '^(nvlddmkm|amdkmdag|amdwddmg|igfx|igdkmdn64|xe|USBXHCI|HDAudBus|stornvme)$' -or
+                $dd -match 'xHCI|High Definition Audio'
+            )
+            if ($isTarget) {
                 $mp = Join-Path $inst.PSPath 'Device Parameters\Interrupt Management\MessageSignaledInterruptProperties'
-                if ((Get-ItemProperty $mp -Name 'MSISupported' -ErrorAction SilentlyContinue).MSISupported -eq 1) { $hdAudioMsi++ }
+                if (Test-Path $mp) {
+                    $pciMsiTotal++
+                    if ((Get-ItemProperty $mp -Name 'MSISupported' -ErrorAction SilentlyContinue).MSISupported -eq 1) { $pciMsiOn++ }
+                }
             }
         }
     }
-    $audioMsiOk = ($hdAudioTotal -eq 0 -or $hdAudioMsi -eq $hdAudioTotal)
+    $pciMsiOk = ($pciMsiTotal -eq 0 -or $pciMsiOn -eq $pciMsiTotal)
+    $cs2Vid = Get-Cs2VideoAdvisory -SteamDir $cs2.SteamDir
 
     # Services & Tasks check (single batched CIM + Task Scheduler query for ~10x faster startup)
     $svcTargets = Get-WinCS2ServiceTargets -WiredOnlyNoWifi ([bool]$nic -and -not $wifiUp)
@@ -762,10 +776,10 @@ function Get-SystemAuditSnapshot {
         $powerOk,
         ($usbStillOn -eq 0),
         ($mouseRawOk -and $stickyOff),
-        ($mpoEnabled -and $flipModelOk -and $cs2GpuPrefOk),
+        ($mpoEnabled -and $hagsOn -and $flipModelOk -and $cs2GpuPrefOk),
         ($gameModeOk -and $dvr.GameDVR_Enabled -ne 1 -and $shellCleanOk),
         $ramKernOk,
-        $audioMsiOk,
+        $pciMsiOk,
         ($svcOkCount -ge ($svcTargets.Count - 1)),
         ($taskFound -eq 0 -or $taskDisabled -ge ($taskFound - 2)),
         ($runningSensors.Count -eq 0),
@@ -779,16 +793,19 @@ function Get-SystemAuditSnapshot {
         [PSCustomObject]@{ Category = 'Power Plan, NVMe & PCIe ASPM'; Ok = $powerOk; Detail = "$activePlanName | NVMeIdle=0:$nvmeZero | ASPM=0:$aspmZero" },
         [PSCustomObject]@{ Category = 'USB Hubs & Peripheral Power';   Ok = ($usbStillOn -eq 0); Detail = "$($usbDevs.Count) devices checked, $usbStillOn still power-saving" },
         [PSCustomObject]@{ Category = 'Mouse Raw Input & StickyKeys';  Ok = ($mouseRawOk -and $stickyOff); Detail = "PointerAccelOff:$mouseRawOk | StickyKeysPopupOff:$stickyOff" },
-        [PSCustomObject]@{ Category = 'Display MPO & DX Flip-Model';   Ok = ($mpoEnabled -and $flipModelOk -and $cs2GpuPrefOk); Detail = "MPO:$mpoEnabled | FlipModel:$flipModelOk | CS2 HighPerf:$cs2GpuPrefOk" },
+        [PSCustomObject]@{ Category = 'Display MPO, HAGS & DX Flip';   Ok = ($mpoEnabled -and $hagsOn -and $flipModelOk -and $cs2GpuPrefOk); Detail = "MPO:$mpoEnabled | HAGS:$hagsOn | Flip:$flipModelOk | VRR:$vrrOptOk | CS2 HighPerf:$cs2GpuPrefOk" },
         [PSCustomObject]@{ Category = 'Game Mode, Privacy, AI & Steam'; Ok = ($gameModeOk -and $dvr.GameDVR_Enabled -ne 1 -and $shellCleanOk); Detail = "GameMode:$gameModeOk | DVR:$($dvr.GameDVR_Enabled) | Telemetry/AI/EdgeBg Off:$polCleanOk | SteamWebGpuOff:$steamLowOk" },
         [PSCustomObject]@{ Category = 'Kernel Timer, MMCSS & RAM';     Ok = $ramKernOk; Detail = "GlobalTimer:$($kernReg.GlobalTimerResolutionRequests) | PowerThrotOff:$($ptReg.PowerThrottlingOff) | DisablePagingExec:$($mmReg.DisablePagingExecutive)" },
-        [PSCustomObject]@{ Category = 'HD Audio PCI MSI Mode';         Ok = $audioMsiOk; Detail = "$hdAudioMsi / $hdAudioTotal PCI Audio controllers using MSI" },
+        [PSCustomObject]@{ Category = 'PCIe MSI (GPU/USB/NIC/Audio)';  Ok = $pciMsiOk; Detail = "$pciMsiOn / $pciMsiTotal PCIe devices (GPU/xHCI/NIC/Audio) using MSI Mode" },
         [PSCustomObject]@{ Category = 'Background Services Trimmed';   Ok = ($svcOkCount -ge ($svcTargets.Count - 1)); Detail = "$svcOkCount / $($svcTargets.Count) safe non-essential services tuned" },
         [PSCustomObject]@{ Category = 'Telemetry / CPU-Spike Tasks';   Ok = ($taskFound -eq 0 -or $taskDisabled -ge ($taskFound - 2)); Detail = "$taskDisabled / $taskFound periodic background tasks disabled" },
         [PSCustomObject]@{ Category = 'Zero Sensor-Polling Overhead';  Ok = ($runningSensors.Count -eq 0); Detail = $(if ($runningSensors.Count -eq 0) { 'Clean (no HWiNFO/RTSS/Afterburner/iCUE polling)' } else { "Active polling: $($runningSensors -join ', ')" }) },
         [PSCustomObject]@{ Category = 'Low-Jitter NIC & UDP URO/USO';  Ok = ($uroOff -and $usoOff -and $pacerOff); Detail = "UDP URO Off:$uroOff | USO Off:$usoOff | ms_pacer Off:$pacerOff" },
         [PSCustomObject]@{ Category = 'Safe Win11 BBRv2 + Loopback';   Ok = ($cong -eq 'BBR2' -and $v4Lb -and $v6Lb); Detail = "TCP:$cong | IPv4/v6 LoopbackLargeMTU Off:$($v4Lb -and $v6Lb)" }
     )
+    if ($cs2Vid -and $cs2Vid.Found) {
+        $checklist += [PSCustomObject]@{ Category = 'CS2 Video Config (Read-Only)'; Ok = $cs2Vid.Ok; Detail = $cs2Vid.Detail }
+    }
 
     return [PSCustomObject]@{
         CpuName          = $cpuName
@@ -867,6 +884,49 @@ function Wait-NicUp([string]$NicName, [int]$TimeoutSeconds = 15) {
     return $false
 }
 
+function Get-PowerCfgAcIndex([string]$SchemeGuid, [string]$SubGroup, [string]$Setting) {
+    # Locale-independent AC index parser: first 8-digit hex value in powercfg /qh is always Current AC Power Setting Index
+    $q = (& powercfg.exe /qh $SchemeGuid $SubGroup $Setting 2>$null) -join "`n"
+    $m = [regex]::Match($q, ':\s*0x([0-9a-fA-F]{8})')
+    if ($m.Success) { return [Convert]::ToInt32($m.Groups[1].Value, 16) }
+    return $null
+}
+
+function Resolve-NicEnumValue($Prop, [string]$DisplayPattern, [string]$FallbackRegVal = $null) {
+    if ($Prop.ValidDisplayValues -and $Prop.ValidRegistryValues) {
+        for ($i = 0; $i -lt $Prop.ValidDisplayValues.Count; $i++) {
+            if ($Prop.ValidDisplayValues[$i] -match $DisplayPattern) { return [string]$Prop.ValidRegistryValues[$i] }
+        }
+    }
+    return $FallbackRegVal
+}
+
+function Get-Cs2VideoAdvisory([string]$SteamDir) {
+    # Strictly read-only inspection of cs2_video.txt (never modifies user's in-game CS2 config)
+    if (-not $SteamDir) { return [PSCustomObject]@{ Found = $false; Ok = $true; Detail = 'Not detected' } }
+    $ud = Join-Path $SteamDir 'userdata'
+    if (-not (Test-Path $ud)) { return [PSCustomObject]@{ Found = $false; Ok = $true; Detail = 'Not detected' } }
+    $vidFile = Get-ChildItem -Path $ud -Filter 'cs2_video.txt' -Recurse -Depth 4 -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $vidFile) { return [PSCustomObject]@{ Found = $false; Ok = $true; Detail = 'Not detected' } }
+    try {
+        $raw = Get-Content -Path $vidFile.FullName -Raw -ErrorAction Stop
+        $issues = @()
+        if ($raw -match '"setting\.videocfg_ao_detail"\s+"([1-9]\d*)"') {
+            $issues += 'Ambient Occlusion ON (set Disabled in CS2 Video for +15-35 1% Low FPS)'
+        }
+        if ($raw -match '"setting\.videocfg_hdr_detail"\s+"-1"') {
+            $issues += 'HDR=Quality (set Performance in CS2 Video for higher 1% Lows)'
+        }
+        if ($issues.Count -eq 0) {
+            return [PSCustomObject]@{ Found = $true; Ok = $true; Detail = 'Clean (Ambient Occlusion OFF & HDR Performance - read-only check)' }
+        }
+        return [PSCustomObject]@{ Found = $true; Ok = $false; Detail = ($issues -join ' | ') }
+    } catch {
+        return [PSCustomObject]@{ Found = $false; Ok = $true; Detail = 'Unreadable' }
+    }
+}
+
 function Invoke-ApplyNvidiaDrsCs2Profile([object]$LogQueue = $null) {
     $drsBakDir = Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'nvidia_drs_backup'
     if (-not (Test-Path $drsBakDir)) {
@@ -913,9 +973,11 @@ public static class WinCS2LabNvDrs {
             }
             if (p == IntPtr.Zero) return "CS2 NVIDIA profile not found";
             var setFn = G<SetSet_t>(0x577DD202);
-            // MaxFrameRate=0 (uncapped), PowerMgmtMode=1 (Max Perf), VSync=0x08416747 (Force Off), ShaderCacheSize=0xFFFFFFFF (Unlimited)
-            uint[] ids  = { 0x10835002, 0x1057EB71, 0x00A879CF, 0x00AC8497 };
-            uint[] vals = { 0,          1,          0x08416747, 0xFFFFFFFF };
+            // MaxFrameRate=0 (uncapped), PowerMgmtMode=1 (Max Perf), VSync=0x08416747 (Force Off),
+            // ShaderCacheSize=0xFFFFFFFF (Unlimited), TextureFilteringQuality=20 (High Performance)
+            // Deliberately omits LowLatencyMode=Ultra because CS2 uses native in-game NVIDIA Reflex!
+            uint[] ids  = { 0x10835002, 0x1057EB71, 0x00A879CF, 0x00AC8497, 0x00CE2691 };
+            uint[] vals = { 0,          1,          0x08416747, 0xFFFFFFFF, 0x00000014 };
             for (int i = 0; i < ids.Length; i++) {
                 var st = new SET { v = sv, id = ids[i], t = 0 };
                 st.cur.dw = vals[i];
@@ -931,7 +993,7 @@ public static class WinCS2LabNvDrs {
     }
     try {
         $res = [WinCS2LabNvDrs]::ApplyCs2()
-        Write-AppLog "NVIDIA DRS (cs2.exe): $res (MaxPerf, Uncapped FPS, VSync Off, Unlimited Shader Cache)" $LogQueue
+        Write-AppLog "NVIDIA DRS (cs2.exe): $res (MaxPerf, Uncapped FPS, VSync Off, Unlimited Shader Cache, High-Perf Texture; Reflex-safe)" $LogQueue
         return $res
     } catch {
         Write-AppLog "NVIDIA DRS note: $($_.Exception.Message)" $LogQueue
@@ -1047,12 +1109,19 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
             $usbBak += @{ InstanceName = $_.InstanceName; Enable = [bool]$_.Enable }
         }
 
-    # HD Audio MSI
+    # PCIe MSI Devices (GPU, USB xHCI Host Controllers, NIC, NVMe & HD Audio where MessageSignaledInterruptProperties already exists)
     $msiBak = @()
     Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\PCI' -ErrorAction SilentlyContinue | ForEach-Object {
         foreach ($inst in (Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue)) {
             $p = Get-ItemProperty $inst.PSPath -ErrorAction SilentlyContinue
-            if ($p.DeviceDesc -match 'High Definition Audio') {
+            $cg = [string]$p.ClassGUID; $sv = [string]$p.Service; $dd = [string]$p.DeviceDesc
+            $isTarget = (
+                $cg -ieq '{4d36e968-e325-11ce-bfc1-08002be10318}' -or
+                $cg -ieq '{4d36e972-e325-11ce-bfc1-08002be10318}' -or
+                $sv -match '^(nvlddmkm|amdkmdag|amdwddmg|igfx|igdkmdn64|xe|USBXHCI|HDAudBus|stornvme)$' -or
+                $dd -match 'xHCI|High Definition Audio'
+            )
+            if ($isTarget) {
                 $mp = Join-Path $inst.PSPath 'Device Parameters\Interrupt Management\MessageSignaledInterruptProperties'
                 if (Test-Path $mp) {
                     $cur = (Get-ItemProperty $mp -Name 'MSISupported' -ErrorAction SilentlyContinue).MSISupported
@@ -1062,12 +1131,25 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         }
     }
 
+    # Power Plan AC Subsettings Snapshot (for exact Factory Revert even when user was already on Balanced)
+    $pwrAcBak = [ordered]@{
+        SchemeGuid    = $activeGuid
+        DiskIdleAc    = Get-PowerCfgAcIndex -SchemeGuid $activeGuid -SubGroup '0012ee47-9041-4b5d-9b77-535fba8b1442' -Setting '6738e2c4-e8a5-4a42-b16a-e040e769756e'
+        NvmePrimaryAc = Get-PowerCfgAcIndex -SchemeGuid $activeGuid -SubGroup '0012ee47-9041-4b5d-9b77-535fba8b1442' -Setting 'd639518a-e56d-4345-8af2-b9f32fb26109'
+        NvmeSecondAc  = Get-PowerCfgAcIndex -SchemeGuid $activeGuid -SubGroup '0012ee47-9041-4b5d-9b77-535fba8b1442' -Setting 'd3d55efd-c1ff-424e-9dc3-441be7833010'
+        AhciLpmAc     = Get-PowerCfgAcIndex -SchemeGuid $activeGuid -SubGroup '0012ee47-9041-4b5d-9b77-535fba8b1442' -Setting '0b2d69d7-a2a1-449c-9680-f91c70521c60'
+        WakeTimersAc  = Get-PowerCfgAcIndex -SchemeGuid $activeGuid -SubGroup '238c9fa8-0aad-41ed-83f4-97be242c8f20' -Setting 'bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d'
+        PcieAspmAc    = Get-PowerCfgAcIndex -SchemeGuid $activeGuid -SubGroup 'SUB_PCIEXPRESS'                       -Setting 'ASPM'
+        UsbSuspendAc  = Get-PowerCfgAcIndex -SchemeGuid $activeGuid -SubGroup '2a737441-1930-4402-8d77-b2bebba308a3' -Setting '48e6b7a6-50f5-4782-a5d4-53bb8f07e226'
+    }
+
     # User & Kernel Registry
     $gb     = Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue
     $dvr    = Get-ItemProperty 'HKCU:\System\GameConfigStore' -ErrorAction SilentlyContinue
     $dx     = Get-ItemProperty 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' -ErrorAction SilentlyContinue
     $dsk    = Get-ItemProperty 'HKCU:\Control Panel\Desktop' -ErrorAction SilentlyContinue
     $mouse  = Get-ItemProperty 'HKCU:\Control Panel\Mouse' -ErrorAction SilentlyContinue
+    $kbd    = Get-ItemProperty 'HKCU:\Control Panel\Keyboard' -ErrorAction SilentlyContinue
     $sticky = Get-ItemProperty 'HKCU:\Control Panel\Accessibility\StickyKeys' -ErrorAction SilentlyContinue
     $toggle = Get-ItemProperty 'HKCU:\Control Panel\Accessibility\ToggleKeys' -ErrorAction SilentlyContinue
     $kresp  = Get-ItemProperty 'HKCU:\Control Panel\Accessibility\Keyboard Response' -ErrorAction SilentlyContinue
@@ -1081,6 +1163,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
     $dmReg  = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Device Metadata' -ErrorAction SilentlyContinue
     $blReg  = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\BitLocker' -ErrorAction SilentlyContinue
     $dwm    = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' -Name 'OverlayTestMode' -ErrorAction SilentlyContinue
+    $gfxReg = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -Name 'HwSchMode' -ErrorAction SilentlyContinue
     $mmReg  = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' -ErrorAction SilentlyContinue
     $pfReg  = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters' -ErrorAction SilentlyContinue
     $krReg  = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel' -ErrorAction SilentlyContinue
@@ -1133,6 +1216,13 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
     }
     $inet  = Get-NetTCPSetting -SettingName 'Internet' -ErrorAction SilentlyContinue
     $inetC = Get-NetTCPSetting -SettingName 'InternetCustom' -ErrorAction SilentlyContinue
+    $tcpGl = (netsh int tcp show global 2>$null) -join "`n"
+    $udpGl = (netsh int udp show global 2>$null) -join "`n"
+    $pacingMatch = [regex]::Match($tcpGl, 'Pacing\s+Profile\s*:\s*(\S+)')
+    $rssMatch    = [regex]::Match($tcpGl, 'Receive-Side\s+Scaling\s+State\s*:\s*(\S+)')
+    $rscMatch    = [regex]::Match($tcpGl, 'Receive\s+Segment\s+Coalescing\s+State\s*:\s*(\S+)')
+    $uroMatch    = [regex]::Match($udpGl, 'Receive\s+Offload\s+State\s*:\s*(\S+)')
+    $usoMatch    = [regex]::Match($udpGl, 'Send\s+Offload\s+State\s*:\s*(\S+)')
 
     # Policy Snapshot (Telemetry, AI/Recall, Search, GameDVR, Edge Background Boost & Privacy)
     $polBak = @()
@@ -1159,9 +1249,11 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         SavedAt                   = (Get-Date).ToString('o')
         PreviousPowerPlanGuid     = $activeGuid
         PreviousPowerOverlayGuid  = (Get-Win11PowerOverlay)
+        PowerAcSettings           = $pwrAcBak
         Services                  = $svcBak
         ScheduledTasks            = $taskBak
         UsbPower                  = $usbBak
+        PciMsiDevices             = $msiBak
         HdAudioMsi                = $msiBak
         PolicySnapshot            = $polBak
         SteamSettings             = $steamBak
@@ -1179,6 +1271,8 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
             MouseSpeed                  = $mouse.MouseSpeed
             MouseThreshold1             = $mouse.MouseThreshold1
             MouseThreshold2             = $mouse.MouseThreshold2
+            KeyboardDelay               = $kbd.KeyboardDelay
+            KeyboardSpeed               = $kbd.KeyboardSpeed
             StickyKeysFlags             = $sticky.Flags
             ToggleKeysFlags             = $toggle.Flags
             KeyboardResponseFlags       = $kresp.Flags
@@ -1191,6 +1285,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         }
         KernelAndSystem           = @{
             OverlayTestMode                  = if ($dwm) { $dwm.OverlayTestMode } else { $null }
+            HwSchMode                        = if ($gfxReg) { $gfxReg.HwSchMode } else { $null }
             AllowNewsAndInterests            = $dshPol.AllowNewsAndInterests
             ConfigureChatAutoInstall         = $commRg.ConfigureChatAutoInstall
             LongPathsEnabled                 = $fsReg.LongPathsEnabled
@@ -1229,6 +1324,13 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
             DnsIPv6                  = $dnsV6
             InternetCongestion       = if ($inet)  { [string]$inet.CongestionProvider } else { 'CUBIC' }
             InternetCustomCongestion = if ($inetC) { [string]$inetC.CongestionProvider } else { 'CUBIC' }
+            AutoTuningLevel          = if ($inet)  { [string]$inet.AutoTuningLevelLocal } else { 'Normal' }
+            EcnCapability            = if ($inet)  { [string]$inet.EcnCapability } else { 'Disabled' }
+            PacingProfile            = if ($pacingMatch.Success) { $pacingMatch.Groups[1].Value } else { 'off' }
+            TcpRss                   = if ($rssMatch.Success)    { $rssMatch.Groups[1].Value } else { 'enabled' }
+            TcpRsc                   = if ($rscMatch.Success)    { $rscMatch.Groups[1].Value } else { 'enabled' }
+            UdpUro                   = if ($uroMatch.Success)    { $uroMatch.Groups[1].Value } else { 'enabled' }
+            UdpUso                   = if ($usoMatch.Success)    { $usoMatch.Groups[1].Value } else { 'enabled' }
         }
     }
 
@@ -1351,15 +1453,30 @@ function Invoke-FullCs2OptimizeAction {
         if (-not (Test-Path 'HKCU:\System\GameConfigStore')) { New-Item -Path 'HKCU:\System\GameConfigStore' -Force | Out-Null }
         Set-ItemProperty -Path 'HKCU:\System\GameConfigStore' -Name 'GameDVR_Enabled' -Value 0 -Type DWord -Force
 
+        # Ensure Hardware-Accelerated GPU Scheduling (HAGS) is enabled on Windows 11 (WDDM 3.x / Reflex path)
+        $gfxPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers'
+        if (Test-Path $gfxPath) {
+            Set-ItemProperty -Path $gfxPath -Name 'HwSchMode' -Value 2 -Type DWord -Force -ErrorAction SilentlyContinue
+        }
+
+        # Preserve any existing DirectXUserGlobalSettings tokens (e.g., AutoHDREnable) while enabling Flip-Model + VRR Optimization
         $dxPath = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
         if (-not (Test-Path $dxPath)) { New-Item -Path $dxPath -Force | Out-Null }
-        Set-ItemProperty -Path $dxPath -Name 'DirectXUserGlobalSettings' -Value 'SwapEffectUpgradeEnable=1;' -Type String -Force
+        $curDxStr = [string]((Get-ItemProperty -Path $dxPath -Name 'DirectXUserGlobalSettings' -ErrorAction SilentlyContinue).DirectXUserGlobalSettings)
+        $dxMap = [ordered]@{}
+        foreach ($tok in ($curDxStr -split ';')) {
+            if ($tok -match '^([^=]+)=(.*)$') { $dxMap[$Matches[1].Trim()] = $Matches[2].Trim() }
+        }
+        $dxMap['SwapEffectUpgradeEnable'] = '1'
+        $dxMap['VRROptimizeEnable']       = '1'
+        $mergedDx = (($dxMap.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ';') + ';'
+        Set-ItemProperty -Path $dxPath -Name 'DirectXUserGlobalSettings' -Value $mergedDx -Type String -Force
         if ($cs2.Cs2Exe) {
             Set-ItemProperty -Path $dxPath -Name $cs2.Cs2Exe -Value 'GpuPreference=2;' -Type String -Force
         }
-        Write-AppLog "[OK] MPO ON, Flip-Model ON, Game Mode ON / DVR OFF, CS2 High-Perf GPU set." $LogQueue
+        Write-AppLog "[OK] MPO ON, HAGS ON, Flip-Model + VRR merged cleanly, Game Mode ON / DVR OFF, CS2 High-Perf GPU set." $LogQueue
     } else {
-        Write-AppLog "[SKIP] Display MPO, Flip-Model & Game Mode (unchecked)." $LogQueue
+        Write-AppLog "[SKIP] Display MPO, HAGS, Flip-Model & Game Mode (unchecked)." $LogQueue
     }
 
     if ($opt.MouseAndKeys) {
@@ -1367,6 +1484,10 @@ function Invoke-FullCs2OptimizeAction {
             Set-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseSpeed'      -Value '0' -Type String -Force
             Set-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseThreshold1' -Value '0' -Type String -Force
             Set-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseThreshold2' -Value '0' -Type String -Force
+        }
+        if (Test-Path 'HKCU:\Control Panel\Keyboard') {
+            Set-ItemProperty -Path 'HKCU:\Control Panel\Keyboard' -Name 'KeyboardDelay' -Value '0'  -Type String -Force
+            Set-ItemProperty -Path 'HKCU:\Control Panel\Keyboard' -Name 'KeyboardSpeed' -Value '31' -Type String -Force
         }
         if (Test-Path 'HKCU:\Control Panel\Accessibility\StickyKeys') {
             Set-ItemProperty -Path 'HKCU:\Control Panel\Accessibility\StickyKeys' -Name 'Flags' -Value '10' -Type String -Force
@@ -1377,7 +1498,7 @@ function Invoke-FullCs2OptimizeAction {
         if (Test-Path 'HKCU:\Control Panel\Accessibility\Keyboard Response') {
             Set-ItemProperty -Path 'HKCU:\Control Panel\Accessibility\Keyboard Response' -Name 'Flags' -Value '122' -Type String -Force
         }
-        Write-AppLog "[OK] Mouse Pointer Acceleration OFF & StickyKeys/FilterKeys popups OFF." $LogQueue
+        Write-AppLog "[OK] Mouse Pointer Acceleration OFF, crisp Keyboard repeat (0/31) & StickyKeys/FilterKeys popups OFF." $LogQueue
     } else {
         Write-AppLog "[SKIP] Mouse Raw Precision & StickyKeys (unchecked)." $LogQueue
     }
@@ -1509,11 +1630,20 @@ function Invoke-FullCs2OptimizeAction {
             Set-ItemProperty -Path $gamesKey -Name 'SFIO Priority'       -Value 'High' -Type String -Force -ErrorAction SilentlyContinue
         }
 
+        # Hardware-safe PCIe MSI Mode across GPU, USB xHCI Host Controllers, NIC, NVMe & HD Audio
+        # ONLY touches devices whose driver already exposes MessageSignaledInterruptProperties (never forces MSI on legacy hardware)
         $msiUpdated = 0
         Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\PCI' -ErrorAction SilentlyContinue | ForEach-Object {
             foreach ($inst in (Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue)) {
                 $p = Get-ItemProperty $inst.PSPath -ErrorAction SilentlyContinue
-                if ($p.DeviceDesc -match 'High Definition Audio') {
+                $cg = [string]$p.ClassGUID; $sv = [string]$p.Service; $dd = [string]$p.DeviceDesc
+                $isTarget = (
+                    $cg -ieq '{4d36e968-e325-11ce-bfc1-08002be10318}' -or
+                    $cg -ieq '{4d36e972-e325-11ce-bfc1-08002be10318}' -or
+                    $sv -match '^(nvlddmkm|amdkmdag|amdwddmg|igfx|igdkmdn64|xe|USBXHCI|HDAudBus|stornvme)$' -or
+                    $dd -match 'xHCI|High Definition Audio'
+                )
+                if ($isTarget) {
                     $mp = Join-Path $inst.PSPath 'Device Parameters\Interrupt Management\MessageSignaledInterruptProperties'
                     if (Test-Path $mp) {
                         if ((Get-ItemProperty $mp -Name 'MSISupported' -ErrorAction SilentlyContinue).MSISupported -ne 1) {
@@ -1541,7 +1671,7 @@ function Invoke-FullCs2OptimizeAction {
         }
         $bJson.AddedDefenderPaths     = @($addedPaths | Select-Object -Unique)
         $bJson.AddedDefenderProcesses = @($addedProcs | Select-Object -Unique)
-        Write-AppLog "[OK] RAM/Kernel/MMCSS tuned, HD Audio MSI updated ($msiUpdated), CS2 Defender exclusions verified (RTP stays ON)." $LogQueue
+        Write-AppLog "[OK] RAM/Kernel/MMCSS tuned, PCIe MSI Mode (GPU/USB/NIC/Audio) updated ($msiUpdated), CS2 Defender exclusions verified (RTP stays ON)." $LogQueue
     } else {
         Write-AppLog "--- [3/6] RAM, Kernel, MMCSS & Audio MSI (skipped by Customize) ---" $LogQueue
     }
@@ -1611,62 +1741,59 @@ function Invoke-FullCs2OptimizeAction {
             Set-ItemProperty -Path $afdPath -Name 'FastCopyReceiveThreshold'  -Value 1500 -Type DWord -Force -ErrorAction SilentlyContinue
 
             if ($nic) {
-                $desired = [ordered]@{
-                    '*InterruptModeration'   = 0; 'ITR'                    = 0
-                    '*FlowControl'           = 0; 'EnableGreenEthernet'    = 0
-                    'GreenEthernet'          = 0; 'GigaLite'               = 0
-                    '*EEE'                   = 0; 'EEELinkAdvertisement'   = 0
-                    'AdvancedEEE'            = 0; 'PowerSavingMode'        = 0
-                    'UltraLowPowerMode'      = 0; 'ULPMode'                = 0
-                    'ReduceSpeedOnPowerDown' = 0; '*LsoV2IPv4'             = 0
-                    '*LsoV2IPv6'             = 0; '*RscIPv4'               = 0
-                    '*RscIPv6'               = 0; '*PMARPOffload'          = 0
-                    '*PMNSOffload'           = 0; '*WakeOnMagicPacket'     = 0
-                    'WakeOnMagicPacket'      = 0; '*WakeOnPattern'         = 0
-                    'WakeOnPattern'          = 0; 'S5WakeOnLan'            = 0
-                    'EnablePME'              = 0; 'WakeOnLink'             = 0
-                    '*IPChecksumOffloadIPv4' = 3; '*TCPChecksumOffloadIPv4'= 3
-                    '*UDPChecksumOffloadIPv4'= 3; '*TCPChecksumOffloadIPv6'= 3
-                    '*UDPChecksumOffloadIPv6'= 3
-                }
+                # Vendor-agnostic NIC tuning (100% parity with WinJitterLab: works across Realtek, Intel I219/I225/I226, Killer, Marvell & Broadcom)
+                $disableKeywords = @(
+                    '*InterruptModeration','ITR','*FlowControl','*EEE','EEELinkAdvertisement','AdvancedEEE',
+                    'EnableGreenEthernet','GreenEthernet','GigaLite','PowerSavingMode','UltraLowPowerMode','ULPMode',
+                    'ReduceSpeedOnPowerDown','PowerDownPll','*LsoV2IPv4','*LsoV2IPv6','*RscIPv4','*RscIPv6',
+                    '*PMARPOffload','*PMNSOffload','*WakeOnMagicPacket','WakeOnMagicPacket','*WakeOnPattern','WakeOnPattern',
+                    'S5WakeOnLan','EnablePME','WakeOnLink'
+                )
+                $disableNameRegex = 'Interrupt Moderation|Flow Control|Energy.?Efficient|Advanced EEE|Green Ethernet|Gigabit Lite|Power Saving|Ultra Low Power|Reduce Speed On Power|Large Send Offload|Segment Coalescing|ARP Offload|NS Offload|Wake on Magic|Wake on Pattern|Shutdown Wake|Wake on Link'
+                $checksumKeywords = @('*IPChecksumOffloadIPv4','*TCPChecksumOffloadIPv4','*TCPChecksumOffloadIPv6','*UDPChecksumOffloadIPv4','*UDPChecksumOffloadIPv6')
+
                 $existing = Get-NetAdapterAdvancedProperty -Name $nic.Name -ErrorAction SilentlyContinue
                 $vlanProp = $existing | Where-Object { $_.RegistryKeyword -eq 'VlanID' -or $_.DisplayName -match '^VLAN ID$' } | Select-Object -First 1
                 $hasVlan  = ($vlanProp -and ($vlanProp.DisplayValue -match '^[1-9]\d*$'))
-                if (-not $hasVlan) { $desired['*PriorityVLANTag'] = 0 }
                 $nicChanged = 0
-                foreach ($kw in $desired.Keys) {
-                    $m = $existing | Where-Object { $_.RegistryKeyword -eq $kw }
-                    if ($m -and (($m.RegistryValue -join ',') -ne [string]$desired[$kw])) {
-                        Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $kw -RegistryValue $desired[$kw] -NoRestart -ErrorAction SilentlyContinue
-                        $nicChanged++
-                    }
-                }
-                $wolSpd = $existing | Where-Object { $_.RegistryKeyword -eq 'WolShutdownLinkSpeed' -or $_.DisplayName -match 'WOL\s*&\s*Shutdown\s*Link\s*Speed' } | Select-Object -First 1
-                if ($wolSpd -and $wolSpd.ValidDisplayValues -and $wolSpd.ValidRegistryValues) {
-                    for ($wi = 0; $wi -lt $wolSpd.ValidDisplayValues.Count; $wi++) {
-                        if ($wolSpd.ValidDisplayValues[$wi] -match 'Not\s*Speed\s*Down' -and ($wolSpd.RegistryValue -join ',') -ne [string]$wolSpd.ValidRegistryValues[$wi]) {
-                            Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $wolSpd.RegistryKeyword -RegistryValue $wolSpd.ValidRegistryValues[$wi] -NoRestart -ErrorAction SilentlyContinue
-                            $nicChanged++
+
+                foreach ($prop in $existing) {
+                    $kw = [string]$prop.RegistryKeyword; $dn = [string]$prop.DisplayName; $curReg = ($prop.RegistryValue -join ',')
+
+                    if ($kw -in '*TransmitBuffers','*ReceiveBuffers','TransmitBuffers','ReceiveBuffers' -or $dn -match '^(Transmit|Receive)\s+Buffers$') {
+                        if ($null -ne $prop.NumericParameterMinValue -and $null -ne $prop.NumericParameterMaxValue) {
+                            $minV = [int]$prop.NumericParameterMinValue; $maxV = [int]$prop.NumericParameterMaxValue
+                            $stepV = if ($prop.NumericParameterStepValue -and [int]$prop.NumericParameterStepValue -gt 0) { [int]$prop.NumericParameterStepValue } else { 1 }
+                            $clamped = [Math]::Max($minV, [Math]::Min($maxV, 512))
+                            $snapped = $minV + ([int][Math]::Round(($clamped - $minV) / $stepV) * $stepV)
+                            $snapped = [Math]::Max($minV, [Math]::Min($maxV, $snapped))
+                            if ($curReg -ne [string]$snapped) { Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $kw -RegistryValue $snapped -NoRestart -ErrorAction SilentlyContinue; $nicChanged++ }
+                        } elseif ($prop.ValidRegistryValues -contains '512' -and $curReg -ne '512') {
+                            Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $kw -RegistryValue 512 -NoRestart -ErrorAction SilentlyContinue; $nicChanged++
                         }
+                        continue
+                    }
+                    if ($kw -in $checksumKeywords -or $dn -match '(IPv4|TCP|UDP)\s+Checksum\s+Offload') {
+                        $want = Resolve-NicEnumValue -Prop $prop -DisplayPattern 'Rx\s*&\s*Tx\s*Enabled' -FallbackRegVal '3'
+                        if ($want -and $curReg -ne $want) { Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $kw -RegistryValue $want -NoRestart -ErrorAction SilentlyContinue; $nicChanged++ }
+                        continue
+                    }
+                    if ($kw -eq 'WolShutdownLinkSpeed' -or $dn -match 'WOL\s*&\s*Shutdown\s*Link\s*Speed') {
+                        $want = Resolve-NicEnumValue -Prop $prop -DisplayPattern 'Not\s*Speed\s*Down'
+                        if ($want -and $curReg -ne $want) { Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $kw -RegistryValue $want -NoRestart -ErrorAction SilentlyContinue; $nicChanged++ }
+                        continue
+                    }
+                    if (-not $hasVlan -and ($kw -eq '*PriorityVLANTag' -or $dn -match 'Priority\s*&\s*VLAN')) {
+                        $want = Resolve-NicEnumValue -Prop $prop -DisplayPattern 'Disabled' -FallbackRegVal '0'
+                        if ($want -and $curReg -ne $want) { Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $kw -RegistryValue $want -NoRestart -ErrorAction SilentlyContinue; $nicChanged++ }
+                        continue
+                    }
+                    if ($kw -in $disableKeywords -or $dn -match $disableNameRegex) {
+                        $want = Resolve-NicEnumValue -Prop $prop -DisplayPattern '^(Disabled|Off)$' -FallbackRegVal '0'
+                        if ($want -and $curReg -ne $want) { Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $kw -RegistryValue $want -NoRestart -ErrorAction SilentlyContinue; $nicChanged++ }
                     }
                 }
                 Disable-NetAdapterPowerManagement -Name $nic.Name -NoRestart -ErrorAction SilentlyContinue
-                # Optimal TX & RX Ring Buffers = 512 (safe across Realtek, Intel, Killer & Aquantia drivers)
-                foreach ($bufKw in @('*TransmitBuffers','*ReceiveBuffers')) {
-                    $bProp = $existing | Where-Object { $_.RegistryKeyword -eq $bufKw }
-                    if ($bProp -and (($bProp.RegistryValue -join ',') -ne '512')) {
-                        $supports512 = $false
-                        if ($null -ne $bProp.NumericParameterMinValue -and $null -ne $bProp.NumericParameterMaxValue) {
-                            if ([int]$bProp.NumericParameterMinValue -le 512 -and [int]$bProp.NumericParameterMaxValue -ge 512) { $supports512 = $true }
-                        } elseif ($bProp.ValidRegistryValues -contains '512') {
-                            $supports512 = $true
-                        }
-                        if ($supports512) {
-                            Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $bufKw -RegistryValue 512 -NoRestart -ErrorAction SilentlyContinue
-                            $nicChanged++
-                        }
-                    }
-                }
                 if ($nic.PnPDeviceID) {
                     $nicMsiPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($nic.PnPDeviceID)\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties"
                     if (Test-Path $nicMsiPath) {
@@ -1821,7 +1948,18 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
 
     $bak = Get-Content -Path $bakPath -Raw | ConvertFrom-Json
 
-    # 1. Power plan & Windows 11 Power Mode Overlay
+    # 1. Power plan, AC Subsettings & Windows 11 Power Mode Overlay
+    if ($bak.PowerAcSettings) {
+        $pa = $bak.PowerAcSettings
+        $sg = if ($pa.SchemeGuid) { $pa.SchemeGuid } elseif ($bak.PreviousPowerPlanGuid) { $bak.PreviousPowerPlanGuid } else { 'SCHEME_CURRENT' }
+        if ($null -ne $pa.DiskIdleAc)    { powercfg /setacvalueindex $sg 0012ee47-9041-4b5d-9b77-535fba8b1442 6738e2c4-e8a5-4a42-b16a-e040e769756e ([int]$pa.DiskIdleAc) 2>$null }
+        if ($null -ne $pa.NvmePrimaryAc) { powercfg /setacvalueindex $sg 0012ee47-9041-4b5d-9b77-535fba8b1442 d639518a-e56d-4345-8af2-b9f32fb26109 ([int]$pa.NvmePrimaryAc) 2>$null }
+        if ($null -ne $pa.NvmeSecondAc)  { powercfg /setacvalueindex $sg 0012ee47-9041-4b5d-9b77-535fba8b1442 d3d55efd-c1ff-424e-9dc3-441be7833010 ([int]$pa.NvmeSecondAc) 2>$null }
+        if ($null -ne $pa.AhciLpmAc)     { powercfg /setacvalueindex $sg 0012ee47-9041-4b5d-9b77-535fba8b1442 0b2d69d7-a2a1-449c-9680-f91c70521c60 ([int]$pa.AhciLpmAc) 2>$null }
+        if ($null -ne $pa.WakeTimersAc)  { powercfg /setacvalueindex $sg 238c9fa8-0aad-41ed-83f4-97be242c8f20 bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d ([int]$pa.WakeTimersAc) 2>$null }
+        if ($null -ne $pa.PcieAspmAc)    { powercfg /setacvalueindex $sg SUB_PCIEXPRESS ASPM ([int]$pa.PcieAspmAc) 2>$null }
+        if ($null -ne $pa.UsbSuspendAc)  { powercfg /setacvalueindex $sg 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 ([int]$pa.UsbSuspendAc) 2>$null }
+    }
     if ($bak.PreviousPowerPlanGuid) {
         powercfg /setactive $bak.PreviousPowerPlanGuid 2>$null | Out-Null
     }
@@ -1852,13 +1990,23 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
             if ($dev) { try { Set-CimInstance -InputObject $dev -Property @{ Enable = [bool]$u.Enable } -ErrorAction SilentlyContinue } catch {} }
         }
     }
-    # 5. HD Audio MSI
-    if ($bak.HdAudioMsi) {
-        foreach ($m in $bak.HdAudioMsi) {
+    # 5. PCIe MSI Devices (GPU, USB xHCI, NIC & HD Audio - backward-compatible with older HdAudioMsi backups)
+    $msiList = if ($bak.PciMsiDevices) { $bak.PciMsiDevices } else { $bak.HdAudioMsi }
+    if ($msiList) {
+        foreach ($m in $msiList) {
             if (Test-Path $m.RegistryPath) {
                 if ($null -eq $m.MSISupported) { Remove-ItemProperty -Path $m.RegistryPath -Name 'MSISupported' -ErrorAction SilentlyContinue }
                 else { Set-ItemProperty -Path $m.RegistryPath -Name 'MSISupported' -Value ([int]$m.MSISupported) -Type DWord -ErrorAction SilentlyContinue }
             }
+        }
+    }
+    # 5b. Restore NVIDIA DRS Profile Backup (nvdrsdb*.bin) if saved before applying cs2.exe DRS tweaks
+    $drsBakDir = Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'nvidia_drs_backup'
+    if ((Test-Path $drsBakDir) -and (Test-Path 'C:\ProgramData\NVIDIA Corporation\Drs')) {
+        $drsFiles = Get-ChildItem -Path $drsBakDir -Filter 'nvdrsdb*.bin' -ErrorAction SilentlyContinue
+        if ($drsFiles) {
+            Copy-Item -Path $drsFiles.FullName -Destination 'C:\ProgramData\NVIDIA Corporation\Drs\' -Force -ErrorAction SilentlyContinue
+            Write-AppLog "[OK] Restored original NVIDIA DRS profile database." $LogQueue
         }
     }
     # 6. Defender exclusions added by WinCS2Lab
@@ -1899,6 +2047,8 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
         & $restoreStrSafe 'HKCU:\Control Panel\Mouse' 'MouseSpeed' $us.MouseSpeed
         & $restoreStrSafe 'HKCU:\Control Panel\Mouse' 'MouseThreshold1' $us.MouseThreshold1
         & $restoreStrSafe 'HKCU:\Control Panel\Mouse' 'MouseThreshold2' $us.MouseThreshold2
+        if ($null -ne $us.KeyboardDelay) { & $restoreStrSafe 'HKCU:\Control Panel\Keyboard' 'KeyboardDelay' $us.KeyboardDelay }
+        if ($null -ne $us.KeyboardSpeed) { & $restoreStrSafe 'HKCU:\Control Panel\Keyboard' 'KeyboardSpeed' $us.KeyboardSpeed }
         & $restoreStrSafe 'HKCU:\Control Panel\Accessibility\StickyKeys' 'Flags' $us.StickyKeysFlags
         & $restoreStrSafe 'HKCU:\Control Panel\Accessibility\ToggleKeys' 'Flags' $us.ToggleKeysFlags
         & $restoreStrSafe 'HKCU:\Control Panel\Accessibility\Keyboard Response' 'Flags' $us.KeyboardResponseFlags
@@ -1912,6 +2062,9 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
     $ks = $bak.KernelAndSystem
     if ($ks) {
         & $restoreDwSafe  'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' 'OverlayTestMode' $ks.OverlayTestMode
+        if ($ks.PSObject.Properties.Name -contains 'HwSchMode') {
+            & $restoreDwSafe 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'HwSchMode' $ks.HwSchMode
+        }
         & $restoreDwSafe  'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' 'AllowNewsAndInterests' $ks.AllowNewsAndInterests
         & $restoreDwSafe  'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Communications' 'ConfigureChatAutoInstall' $ks.ConfigureChatAutoInstall
         & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' 'LongPathsEnabled' $ks.LongPathsEnabled
@@ -1948,15 +2101,29 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
     # 9. Network, Bindings, NIC Class & Exact DNS Restore
     $net = $bak.Network
     if ($net) {
-        $c1 = if ($net.InternetCongestion) { $net.InternetCongestion.ToLower() } else { 'cubic' }
-        $c2 = if ($net.InternetCustomCongestion) { $net.InternetCustomCongestion.ToLower() } else { 'cubic' }
+        $c1  = if ($net.InternetCongestion)       { $net.InternetCongestion.ToLower() }       else { 'cubic' }
+        $c2  = if ($net.InternetCustomCongestion) { $net.InternetCustomCongestion.ToLower() } else { 'cubic' }
+        $at  = if ($net.AutoTuningLevel)          { $net.AutoTuningLevel.ToLower() }          else { 'normal' }
+        $ec  = if ($net.EcnCapability)            { $net.EcnCapability.ToLower() }            else { 'disabled' }
+        $pp  = if ($net.PacingProfile)            { $net.PacingProfile.ToLower() }            else { 'off' }
+        $rss = if ($net.TcpRss)                   { $net.TcpRss.ToLower() }                   else { 'enabled' }
+        $rsc = if ($net.TcpRsc)                   { $net.TcpRsc.ToLower() }                   else { 'enabled' }
+        $uro = if ($net.UdpUro)                   { $net.UdpUro.ToLower() }                   else { 'enabled' }
+        $uso = if ($net.UdpUso)                   { $net.UdpUso.ToLower() }                   else { 'enabled' }
         netsh int tcp set supplemental Template=Internet CongestionProvider=$c1 2>$null | Out-Null
         netsh int tcp set supplemental Template=InternetCustom CongestionProvider=$c2 2>$null | Out-Null
-        netsh int tcp set global pacingprofile=off 2>$null | Out-Null
+        netsh int tcp set global autotuninglevel=$at 2>$null | Out-Null
+        netsh int tcp set global ecncapability=$ec 2>$null | Out-Null
+        netsh int tcp set global pacingprofile=$pp 2>$null | Out-Null
+        netsh int tcp set global rss=$rss 2>$null | Out-Null
+        netsh int tcp set global rsc=$rsc 2>$null | Out-Null
         netsh int ipv4 set global loopbacklargemtu=enable 2>$null | Out-Null
         netsh int ipv6 set global loopbacklargemtu=enable 2>$null | Out-Null
-        netsh int udp set global uro=enabled 2>$null | Out-Null
-        netsh int udp set global uso=enabled 2>$null | Out-Null
+        netsh int udp set global uro=$uro 2>$null | Out-Null
+        netsh int udp set global uso=$uso 2>$null | Out-Null
+        netsh int teredo set state default 2>$null | Out-Null
+        netsh int isatap set state default 2>$null | Out-Null
+        netsh int 6to4 set state default 2>$null | Out-Null
 
         if ($net.NicGuid) {
             & $restoreDwSafe "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($net.NicGuid)" 'TcpAckFrequency' $net.TcpAckFrequency
@@ -2312,7 +2479,7 @@ function Invoke-CleanCachesAction([object]$LogQueue = $null) {
 $script:WpfXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinCS2Lab v1.9 - Windows 11 CS2 Fine-Tuning, Steam Tuning, Penalty Software &amp; Smart NVIDIA Auto-OC"
+        Title="WinCS2Lab v2.0 - Windows 11 CS2 Fine-Tuning, Steam Tuning, Penalty Software &amp; Smart NVIDIA Auto-OC"
         Width="1220" Height="820" MinWidth="1040" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         Background="#09090B" Foreground="#F4F4F5" FontFamily="Segoe UI">
@@ -2387,7 +2554,7 @@ $script:WpfXaml = @"
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="WinCS2Lab" FontSize="22" FontWeight="Bold" Foreground="#F4F4F5"/>
-                        <TextBlock Text=" v1.9" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
+                        <TextBlock Text=" v2.0" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
                         <Border x:Name="AdminBadge" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock x:Name="AdminBadgeText" Text="CHECKING..." FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
                         </Border>
@@ -2675,11 +2842,11 @@ $script:CustomizeXaml = @"
                     <CheckBox x:Name="OptPowerAndUsb" Content="Power Plan, Best Perf Overlay, NVMe, PCIe ASPM &amp; USB Idle" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Native Balanced + Win11 Best Performance overlay; Disk/NVMe/AHCI/Wake/ASPM/USB Suspend = 0; USB hub power saving off." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptMouseAndKeys" Content="Mouse Raw Precision &amp; Anti-Interrupt Keys" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Disables Windows Pointer Precision acceleration and StickyKeys / FilterKeys / ToggleKeys shortcut popups." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptMouseAndKeys" Content="Mouse Raw Precision, Crisp Keyboard &amp; Anti-Interrupt Keys" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Disables Windows Pointer Precision acceleration, sets crisp Keyboard repeat (0/31) and turns off StickyKeys / FilterKeys / ToggleKeys popups." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptDisplayAndGame" Content="Display MPO, DirectX Flip-Model &amp; Game Mode" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Keeps MPO ON, removes DISABLEDXMAXIMIZEDWINDOWEDMODE, enables Flip-Model, CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptDisplayAndGame" Content="Display MPO, HAGS, DirectX Flip-Model + VRR &amp; Game Mode" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Keeps MPO ON, enables HAGS, removes DISABLEDXMAXIMIZEDWINDOWEDMODE, merges Flip-Model + VRR without overwriting AutoHDR, sets CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptCleanShell" Content="Clean Windows 11 Shell, Steam WebView Tuning, Telemetry, AI &amp; Edge Bg Killer" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Disables Steam WebView GPU Accel/H264/SmoothScroll, UWP Background Apps, Startup Delay, Explorer Preloading, Fast Startup, Storage Sense, Telemetry, Windows/Notepad/Paint AI &amp; Recall, Edge Startup/Bg Mode &amp; Suggestions (keeps Shift+Tab, Clipboard &amp; Edge Passwords)." Style="{StaticResource OptSub}"/>
@@ -2687,14 +2854,14 @@ $script:CustomizeXaml = @"
                     <CheckBox x:Name="OptSafeDebloat" Content="Safe Bloatware &amp; Windows Recall Cleanup" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Removes 21 safe consumer bloat apps (Bing/Copilot/GameAssist/Clipchamp/Solitaire/Cortana/OfficeHub/PowerAutomate/ToDo/QuickAssist/Recall; keeps Store, Xbox, OneDrive, Outlook &amp; Photos safe)." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptRamKernelMsi" Content="RAM, Kernel Timer, MMCSS, HD Audio MSI &amp; Defender Exclusions" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="HD Audio MSI &amp; CS2/FACEIT Defender exclusions (RTP stays ON), plus low/PC-dependent edge-case keys (DisablePagingExecutive, MemoryCompression, Prefetch, GlobalTimer, MMCSS)." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptRamKernelMsi" Content="RAM, Kernel Timer, MMCSS, PCIe MSI (GPU/USB/NIC/Audio) &amp; Defender Exclusions" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Hardware-safe PCIe MSI Mode (GPU, USB xHCI, NIC &amp; HD Audio) &amp; CS2/FACEIT Defender exclusions (RTP stays ON), plus low/PC-dependent edge-case keys (DisablePagingExecutive, MemoryCompression, Prefetch, GlobalTimer, MMCSS)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptServicesAndTasks" Content="Safe Background Services &amp; CPU-Spike Scheduled Tasks" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Tunes 30 verified safe non-essential services (DiagTrack, WerSvc, WSAIFabricSvc, SysMain, etc. - protects Wi-Fi/Printers/Search) &amp; disables 54 periodic telemetry/CPU-spike tasks." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptNvidiaDrs" Content="NVIDIA Driver Profile (NVAPI DRS for cs2.exe)" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Max Performance, Uncapped FPS, Unlimited Shader Cache &amp; VSync Off for cs2.exe (auto-skipped on AMD/Intel)." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptNvidiaDrs" Content="NVIDIA Driver Profile (NVAPI DRS for cs2.exe - Reflex-Safe)" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Max Performance, Uncapped FPS, Unlimited Shader Cache, VSync Off &amp; High-Perf Texture Quality for cs2.exe (omits Ultra Low Latency so in-game Reflex works cleanly; auto-skipped on AMD/Intel)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptNetworkBbr2" Content="Low-Jitter Ethernet + MSI-X High Priority + Safe Win11 BBRv2" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Low-jitter NIC properties, MSI-X High Priority, TX/RX=512, ms_pacer &amp; UDP URO/USO off, Safe BBRv2 + 6 loopback tests, plus minimal/PC-dependent AFD &amp; TcpNoDelay keys." Style="{StaticResource OptSub}"/>
@@ -2779,8 +2946,8 @@ function Start-WinCS2LabGui {
     $funcNames = @(
         'Get-WinCS2ServiceTargets','Get-WinCS2PolicyTargets','Get-WinCS2TaskTargets','Get-DefaultOptimizeOptions','Test-IsAdmin','Write-AppLog',
         'Get-SteamAndCs2Paths','Get-ActiveEthernetAdapter','Test-WifiIsActive','Get-AfterburnerExePath',
-        'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-FpsDrainSoftwareAudit','Get-SystemAuditSnapshot',
-        'Test-LoopbackTcp','Wait-NicUp','Invoke-ApplyNvidiaDrsCs2Profile','Set-Win11PowerOverlay','Get-Win11PowerOverlay','Save-BaselineOnce',
+        'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-FpsDrainSoftwareAudit','Get-Cs2VideoAdvisory','Get-SystemAuditSnapshot',
+        'Test-LoopbackTcp','Wait-NicUp','Get-PowerCfgAcIndex','Resolve-NicEnumValue','Invoke-ApplyNvidiaDrsCs2Profile','Set-Win11PowerOverlay','Get-Win11PowerOverlay','Save-BaselineOnce',
         'Invoke-FullCs2OptimizeAction','Invoke-FactoryRevertAction',
         'Invoke-SmartNvidiaOverclockAction','Invoke-RevertNvidiaOverclockAction',
         'Invoke-LaunchSteamNoCore0Action','Invoke-MatchModeAction','Invoke-CleanCachesAction'
