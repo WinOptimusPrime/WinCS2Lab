@@ -23,7 +23,7 @@ Press **Win + X** &rarr; **Terminal (Admin)** and run:
 irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 ```
 
-> All **12 default fine-tuning modules** are enabled for instant **1-Click Optimize** — or click **Customize (12/13)** anytime to uncheck anything you prefer to skip (such as CS2 video config, Cloudflare DNS, Network, or low-impact edge-case tweaks). Auto-creates a System Restore Point + full JSON & CS2 config backup with **1-Click Factory Revert**.
+> All **13 default fine-tuning modules** are enabled for instant **1-Click Optimize** — or click **Customize (13/14)** anytime to uncheck anything you prefer to skip (such as CS2 video config, shader cleanup, Cloudflare DNS, Network, or low-impact edge-case tweaks). Auto-creates a System Restore Point + full JSON & CS2 config backup with **1-Click Factory Revert**.
 
 ---
 
@@ -62,7 +62,7 @@ Let's be completely upfront about what to expect:
         <li><strong>AMD Ryzen / X3D &amp; Intel Hybrid Aware:</strong> Activates native Windows <code>Balanced</code> + Windows 11 <strong>Best Performance</strong> power overlay so AMD PPM / V-Cache &amp; Intel Thread Director work properly</li>
         <li>Sets Disk Turn Off, NVMe Primary &amp; Secondary Idle, AHCI LPM, Wake Timers, PCIe ASPM &amp; USB Selective Suspend to <code>0</code></li>
         <li>Disables USB power saving on all USB Root Hubs &amp; gaming peripherals dynamically</li>
-        <li><strong>Default Steam Launch Without Core 0 (8C/16T+ CPUs):</strong> Automatically configures Steam's Desktop, Start Menu &amp; Taskbar shortcuts + auto-start (and drops <code>Launch_Steam_CS2_NoCore0.bat</code>) so Steam always launches with <strong>Core 0 (CPUs 0 &amp; 1) disabled</strong> for clean FACEIT-safe 1% lows — 100% restored on Factory Revert</li>
+        <li><strong>Default Steam &amp; CS2 Shortcut Launch Without Core 0 (8C/16T+ CPUs):</strong> Automatically configures Steam's Desktop, Start Menu &amp; Taskbar shortcuts, Windows auto-start, <strong>and the <code>steam://</code> URL protocol (covering your Counter-Strike 2 Desktop/Start Menu shortcuts)</strong> so opening Steam OR double-clicking CS2 always launches with <strong>Core 0 (CPUs 0 &amp; 1) disabled</strong> — 100% restored on Factory Revert</li>
       </ul>
     </td>
     <td width="50%" valign="top">
@@ -85,6 +85,7 @@ Let's be completely upfront about what to expect:
         <li><code>GlobalTimerResolutionRequests=1</code>, <code>PowerThrottlingOff=1</code>, MMCSS Games High Priority, and <strong>hardware-safe PCIe MSI Mode across GPU, USB xHCI Host Controllers, NIC &amp; HD Audio</strong> (only where the device already exposes MSI support)</li>
         <li>Trims <strong>30 safe background services</strong> (including <code>DiagTrack</code>, <code>WerSvc</code>, <code>WSAIFabricSvc</code>, <code>SysMain</code> — protects Wi-Fi, Printers &amp; Search) &amp; disables <strong>54 periodic telemetry/CPU-spike scheduled tasks</strong></li>
         <li>Tunes <code>cs2.exe</code> NVIDIA DRS profile (Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off &amp; High-Perf Texture Quality — deliberately Reflex-safe, with full <code>nvdrsdb*.bin</code> backup &amp; revert) &amp; adds CS2/FACEIT Defender exclusions</li>
+        <li><strong>Automatic Fresh Shader Cache Rebuild:</strong> Automatically purges DirectX (<code>D3DSCache</code>), NVIDIA (<code>DXCache</code> / <code>GLCache</code> / <code>NV_Cache</code> / <code>LocalLow</code>), AMD, Intel, Steam CS2 (<code>shadercache/730</code>) &amp; Temp caches during 1-Click Optimize so CS2 builds clean, fresh shaders on next launch</li>
       </ul>
     </td>
     <td width="50%" valign="top">
