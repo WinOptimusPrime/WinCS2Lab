@@ -1016,8 +1016,13 @@ function Get-Cs2VideoAdvisory([string]$SteamDir, [int]$Cores = 0, [int]$Threads 
             }
         }
         $ifeoPri = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\cs2.exe\PerfOptions' -Name 'CpuPriorityClass' -ErrorAction SilentlyContinue).CpuPriorityClass
-        if ($ifeoPri -eq 3) { $notes += 'CS2 High Priority (FACEIT-safe IFEO + -high)' }
-        else { $issues += 'CS2 CPU Priority Normal (Click 1-Click Optimize for FACEIT-safe High Priority)' }
+        $wantPri = if ($Cores -ge 8 -and $Threads -ge 16) { 3 } else { 6 }
+        if ($ifeoPri -eq $wantPri) {
+            $priTag = if ($wantPri -eq 3) { 'CS2 High Priority (FACEIT-safe IFEO=3 + -high; Core 0 reserved for Mouse/OS)' } else { 'CS2 Above Normal Priority (IFEO=6; protects Mouse/Audio on <8C/16T)' }
+            $notes += $priTag
+        } else {
+            $issues += "CS2 CPU Priority Normal (Click 1-Click Optimize for FACEIT-safe $(if($wantPri -eq 3){'High'}else{'Above Normal'}) Priority)"
+        }
 
         if ($issues.Count -eq 0) {
             $extra = if ($notes.Count -gt 0) { ' | ' + ($notes -join ' | ') } else { '' }
@@ -1092,13 +1097,15 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [int]$Cores, [int]$Thr
             [System.IO.File]::WriteAllText($vf.FullName, $newRaw, [System.Text.UTF8Encoding]::new($false))
             $updated++
 
-            # Native Windows kernel-level High CPU Priority for cs2.exe (IFEO PerfOptions\CpuPriorityClass=3)
-            # 100% FACEIT AC / VAC / Vanguard safe: no Debugger key, no external process handle, no injection (never Realtime)
+            # Anti-mouse-lag CPU Priority for cs2.exe (100% FACEIT AC / VAC / Vanguard safe - no Debugger, no hooks):
+            # - On 8C/16T+ (Core 0 freed for csrss Raw Input, dwm, USB xHCI, Audio & FACEIT AC): High (CpuPriorityClass=3 + -high)
+            # - On <8C/16T (shared cores): Above Normal (CpuPriorityClass=6, priority 10 < csrss/dwm 13) so mouse & Discord never stutter!
             $ifeoPerf = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\cs2.exe\PerfOptions'
             if (-not (Test-Path $ifeoPerf)) { New-Item -Path $ifeoPerf -Force -ErrorAction SilentlyContinue | Out-Null }
-            Set-ItemProperty -Path $ifeoPerf -Name 'CpuPriorityClass' -Value 3 -Type DWord -Force -ErrorAction SilentlyContinue
+            $targetPri = if ($is8C16T) { 3 } else { 6 }
+            Set-ItemProperty -Path $ifeoPerf -Name 'CpuPriorityClass' -Value $targetPri -Type DWord -Force -ErrorAction SilentlyContinue
 
-            # Hardware-aware launch options in localconfig.vdf: always adds native Valve -high (+ -noreflex on 8C/16T+ @ <=1280x960)
+            # Hardware-aware launch options in localconfig.vdf: adds -high on 8C/16T+ (+ -noreflex on 8C/16T+ @ <=1280x960)
             $lcPath = Join-Path (Join-Path $ud $steamId) 'config\localconfig.vdf'
             if (Test-Path $lcPath) {
                 $lcBak = Join-Path $idBakDir 'localconfig.vdf'
@@ -1113,38 +1120,42 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [int]$Cores, [int]$Thr
                         elseif ($ch -eq '}') { $depth--; if ($depth -eq 0) { $bEnd = $ci; break } }
                     }
                     if ($bEnd -gt $bStart) {
-                        $wantFlags = @('-high')
+                        $wantFlags = @()
+                        if ($is8C16T)     { $wantFlags += '-high' }
                         if ($useNoReflex) { $wantFlags += '-noreflex' }
-                        $blk = $lcRaw.Substring($bStart, $bEnd - $bStart + 1)
-                        $mLo = [regex]::Match($blk, '("LaunchOptions"\s*")([^"]*)(")')
-                        if ($mLo.Success) {
-                            $curLo = $mLo.Groups[2].Value.Trim()
-                            $newLo = $curLo
-                            foreach ($flg in $wantFlags) {
-                                $ef = [regex]::Escape($flg)
-                                if ($newLo -notmatch "(^|\s)$ef(\s|$)") {
-                                    $newLo = if ($newLo) { "$newLo $flg" } else { $flg }
+                        if ($wantFlags.Count -gt 0) {
+                            $blk = $lcRaw.Substring($bStart, $bEnd - $bStart + 1)
+                            $mLo = [regex]::Match($blk, '("LaunchOptions"\s*")([^"]*)(")')
+                            if ($mLo.Success) {
+                                $curLo = $mLo.Groups[2].Value.Trim()
+                                $newLo = $curLo
+                                foreach ($flg in $wantFlags) {
+                                    $ef = [regex]::Escape($flg)
+                                    if ($newLo -notmatch "(^|\s)$ef(\s|$)") {
+                                        $newLo = if ($newLo) { "$newLo $flg" } else { $flg }
+                                    }
                                 }
-                            }
-                            if ($newLo -ne $curLo) {
-                                $newBlk = $blk.Substring(0, $mLo.Index) + $mLo.Groups[1].Value + $newLo + $mLo.Groups[3].Value + $blk.Substring($mLo.Index + $mLo.Length)
+                                if ($newLo -ne $curLo) {
+                                    $newBlk = $blk.Substring(0, $mLo.Index) + $mLo.Groups[1].Value + $newLo + $mLo.Groups[3].Value + $blk.Substring($mLo.Index + $mLo.Length)
+                                    $lcRaw = $lcRaw.Substring(0, $bStart) + $newBlk + $lcRaw.Substring($bEnd + 1)
+                                    [System.IO.File]::WriteAllText($lcPath, $lcRaw, [System.Text.UTF8Encoding]::new($false))
+                                }
+                            } else {
+                                $flgStr = ($wantFlags -join ' ')
+                                $ins = "`t`t`t`t`t`t`"LaunchOptions`"`t`t`"$flgStr`"`r`n"
+                                $insertAt = $blk.LastIndexOf('}')
+                                $newBlk = $blk.Substring(0, $insertAt) + $ins + $blk.Substring($insertAt)
                                 $lcRaw = $lcRaw.Substring(0, $bStart) + $newBlk + $lcRaw.Substring($bEnd + 1)
                                 [System.IO.File]::WriteAllText($lcPath, $lcRaw, [System.Text.UTF8Encoding]::new($false))
                             }
-                        } else {
-                            $flgStr = ($wantFlags -join ' ')
-                            $ins = "`t`t`t`t`t`t`"LaunchOptions`"`t`t`"$flgStr`"`r`n"
-                            $insertAt = $blk.LastIndexOf('}')
-                            $newBlk = $blk.Substring(0, $insertAt) + $ins + $blk.Substring($insertAt)
-                            $lcRaw = $lcRaw.Substring(0, $bStart) + $newBlk + $lcRaw.Substring($bEnd + 1)
-                            [System.IO.File]::WriteAllText($lcPath, $lcRaw, [System.Text.UTF8Encoding]::new($false))
                         }
                     }
                 }
             }
 
+            $priLabel = if ($is8C16T) { 'High CPU Priority (FACEIT-safe IFEO=3 + -high)' } else { 'Above Normal CPU Priority (IFEO=6; zero mouse lag on <8C/16T)' }
             $refMsg = if (-not $IsNvidia) { 'Non-NVIDIA' } elseif ($useNoReflex) { "Reflex OFF + -noreflex (8C/16T+ @ ${resW}x${resH} default)" } else { 'NVIDIA Reflex Enabled (default)' }
-            Write-AppLog "[OK] Optimized CS2 video & priority ($steamId): High CPU Priority (FACEIT-safe IFEO + -high), MSAA<=2x, VSync/AO/FSR OFF, HDR Perf, DynShadows All, Low Details, $refMsg (backed up)." $LogQueue
+            Write-AppLog "[OK] Optimized CS2 video & priority ($steamId): $priLabel, MSAA<=2x, VSync/AO/FSR OFF, HDR Perf, DynShadows All, Low Details, $refMsg (backed up)." $LogQueue
         } catch {
             Write-AppLog "[WARN] Could not update $($vf.FullName): $($_.Exception.Message)" $LogQueue
         }
@@ -1502,6 +1513,12 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
     $doReg  = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' -ErrorAction SilentlyContinue
     $afd    = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' -ErrorAction SilentlyContinue
     $cs2Pri = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\cs2.exe\PerfOptions' -Name 'CpuPriorityClass' -ErrorAction SilentlyContinue
+    $cs2LayersBak = $null
+    if ($cs2.Cs2Exe) {
+        $lpProp = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers' -ErrorAction SilentlyContinue).PSObject.Properties |
+            Where-Object { $_.Name -ieq $cs2.Cs2Exe } | Select-Object -First 1
+        if ($lpProp) { $cs2LayersBak = [string]$lpProp.Value }
+    }
 
     # NIC & TCP/UDP
     $nicAdv = @{}
@@ -1651,6 +1668,8 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
             MouseSpeed                  = $mouse.MouseSpeed
             MouseThreshold1             = $mouse.MouseThreshold1
             MouseThreshold2             = $mouse.MouseThreshold2
+            MouseSensitivity            = $mouse.MouseSensitivity
+            MouseTrails                 = $mouse.MouseTrails
             KeyboardDelay               = $kbd.KeyboardDelay
             KeyboardSpeed               = $kbd.KeyboardSpeed
             StickyKeysFlags             = $sticky.Flags
@@ -1685,6 +1704,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
             AfdFastSend                      = $afd.FastSendDatagramThreshold
             AfdFastCopy                      = $afd.FastCopyReceiveThreshold
             Cs2CpuPriorityClass              = if ($cs2Pri) { $cs2Pri.CpuPriorityClass } else { $null }
+            Cs2AppCompatLayers               = $cs2LayersBak
         }
         Network                   = @{
             NicName                  = $nicName
@@ -1828,17 +1848,22 @@ function Invoke-FullCs2OptimizeAction {
             Remove-ItemProperty -Path $dwmPath -Name 'OverlayTestMode' -Force -ErrorAction SilentlyContinue
         }
         if ($cs2.Cs2Exe) {
+            # High DPI Scaling Override (Application) + Program DPI (I signed in to Windows) - eliminates stretched-res/125% scaling mouse offset
+            # Deliberately removes DISABLEDXMAXIMIZEDWINDOWEDMODE so Windows 11 MPO & Flip-Model stay 100% intact
             $layersPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+            if (-not (Test-Path $layersPath)) { New-Item -Path $layersPath -Force -ErrorAction SilentlyContinue | Out-Null }
             $curFlags = (Get-ItemProperty -Path $layersPath -ErrorAction SilentlyContinue).PSObject.Properties |
                 Where-Object { $_.Name -ieq $cs2.Cs2Exe } | Select-Object -First 1
-            if ($curFlags -and $curFlags.Value -match 'DISABLEDXMAXIMIZEDWINDOWEDMODE') {
-                $newFlags = ($curFlags.Value -replace '\s*DISABLEDXMAXIMIZEDWINDOWEDMODE', '').Trim()
-                if ($newFlags -eq '~' -or [string]::IsNullOrWhiteSpace($newFlags)) {
-                    Remove-ItemProperty -Path $layersPath -Name $curFlags.Name -Force -ErrorAction SilentlyContinue
-                } else {
-                    Set-ItemProperty -Path $layersPath -Name $curFlags.Name -Value $newFlags -Force -ErrorAction SilentlyContinue
-                }
+            $keyName = if ($curFlags) { $curFlags.Name } else { $cs2.Cs2Exe }
+            $tokens = @()
+            if ($curFlags -and $curFlags.Value) {
+                $tokens = @(($curFlags.Value -split '\s+') | Where-Object { $_ -and $_ -ne '~' -and $_ -ine 'DISABLEDXMAXIMIZEDWINDOWEDMODE' })
             }
+            foreach ($reqTok in @('PERPROCESSSYSTEMDPIFORCEOFF', 'HIGHDPIAWARE')) {
+                if ($tokens -notcontains $reqTok) { $tokens += $reqTok }
+            }
+            $finalFlags = '~ ' + ($tokens -join ' ')
+            Set-ItemProperty -Path $layersPath -Name $keyName -Value $finalFlags -Type String -Force -ErrorAction SilentlyContinue
         }
         if (-not (Test-Path 'HKCU:\Software\Microsoft\GameBar')) { New-Item -Path 'HKCU:\Software\Microsoft\GameBar' -Force | Out-Null }
         Set-ItemProperty -Path 'HKCU:\Software\Microsoft\GameBar' -Name 'AllowAutoGameMode' -Value 1 -Type DWord -Force
@@ -1875,9 +1900,32 @@ function Invoke-FullCs2OptimizeAction {
 
     if ($opt.MouseAndKeys) {
         if (Test-Path 'HKCU:\Control Panel\Mouse') {
-            Set-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseSpeed'      -Value '0' -Type String -Force
-            Set-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseThreshold1' -Value '0' -Type String -Force
-            Set-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseThreshold2' -Value '0' -Type String -Force
+            Set-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseSpeed'       -Value '0'  -Type String -Force
+            Set-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseThreshold1'  -Value '0'  -Type String -Force
+            Set-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseThreshold2'  -Value '0'  -Type String -Force
+            Set-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseSensitivity' -Value '10' -Type String -Force
+            Set-ItemProperty -Path 'HKCU:\Control Panel\Mouse' -Name 'MouseTrails'      -Value '0'  -Type String -Force
+        }
+        # Apply Pointer Precision OFF & 6/11 (10) 1:1 mouse speed immediately via Win32 SystemParametersInfo (no reboot needed)
+        if (-not ('WinCS2LabMouseApi' -as [type])) {
+            try {
+                Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class WinCS2LabMouseApi {
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, int[] pvParam, uint fWinIni);
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
+}
+"@ -Language CSharp -ErrorAction SilentlyContinue
+            } catch {}
+        }
+        if ('WinCS2LabMouseApi' -as [type]) {
+            try {
+                $null = [WinCS2LabMouseApi]::SystemParametersInfo(4, 0, [int[]]@(0, 0, 0), 3)
+                $null = [WinCS2LabMouseApi]::SystemParametersInfo(113, 0, [IntPtr]10, 3)
+            } catch {}
         }
         if (Test-Path 'HKCU:\Control Panel\Keyboard') {
             Set-ItemProperty -Path 'HKCU:\Control Panel\Keyboard' -Name 'KeyboardDelay' -Value '0'  -Type String -Force
@@ -1892,7 +1940,7 @@ function Invoke-FullCs2OptimizeAction {
         if (Test-Path 'HKCU:\Control Panel\Accessibility\Keyboard Response') {
             Set-ItemProperty -Path 'HKCU:\Control Panel\Accessibility\Keyboard Response' -Name 'Flags' -Value '122' -Type String -Force
         }
-        Write-AppLog "[OK] Mouse Pointer Acceleration OFF, crisp Keyboard repeat (0/31) & StickyKeys/FilterKeys popups OFF." $LogQueue
+        Write-AppLog "[OK] Mouse Pointer Acceleration OFF, 6/11 (1:1) speed live-applied, crisp Keyboard repeat (0/31) & StickyKeys popups OFF (MouseDataQueueSize untouched for 4K/8KHz mice)." $LogQueue
     } else {
         Write-AppLog "[SKIP] Mouse Raw Precision & StickyKeys (unchecked)." $LogQueue
     }
@@ -2464,6 +2512,8 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
         & $restoreStrSafe 'HKCU:\Control Panel\Mouse' 'MouseSpeed' $us.MouseSpeed
         & $restoreStrSafe 'HKCU:\Control Panel\Mouse' 'MouseThreshold1' $us.MouseThreshold1
         & $restoreStrSafe 'HKCU:\Control Panel\Mouse' 'MouseThreshold2' $us.MouseThreshold2
+        if ($null -ne $us.MouseSensitivity) { & $restoreStrSafe 'HKCU:\Control Panel\Mouse' 'MouseSensitivity' $us.MouseSensitivity }
+        if ($null -ne $us.MouseTrails)      { & $restoreStrSafe 'HKCU:\Control Panel\Mouse' 'MouseTrails'      $us.MouseTrails }
         if ($null -ne $us.KeyboardDelay) { & $restoreStrSafe 'HKCU:\Control Panel\Keyboard' 'KeyboardDelay' $us.KeyboardDelay }
         if ($null -ne $us.KeyboardSpeed) { & $restoreStrSafe 'HKCU:\Control Panel\Keyboard' 'KeyboardSpeed' $us.KeyboardSpeed }
         & $restoreStrSafe 'HKCU:\Control Panel\Accessibility\StickyKeys' 'Flags' $us.StickyKeysFlags
@@ -2506,6 +2556,16 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
                 if (Test-Path $ifeoCs2Perf) { Remove-ItemProperty -Path $ifeoCs2Perf -Name 'CpuPriorityClass' -ErrorAction SilentlyContinue }
             } else {
                 & $restoreDwSafe $ifeoCs2Perf 'CpuPriorityClass' $ks.Cs2CpuPriorityClass
+            }
+        }
+        if ($us -and $us.Cs2Exe -and ($ks.PSObject.Properties.Name -contains 'Cs2AppCompatLayers')) {
+            $layersRev = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+            if (Test-Path $layersRev) {
+                $existingL = (Get-ItemProperty -Path $layersRev -ErrorAction SilentlyContinue).PSObject.Properties |
+                    Where-Object { $_.Name -ieq $us.Cs2Exe } | Select-Object -First 1
+                $lName = if ($existingL) { $existingL.Name } else { $us.Cs2Exe }
+                if ($null -eq $ks.Cs2AppCompatLayers) { Remove-ItemProperty -Path $layersRev -Name $lName -ErrorAction SilentlyContinue }
+                else { Set-ItemProperty -Path $layersRev -Name $lName -Value ([string]$ks.Cs2AppCompatLayers) -Type String -Force -ErrorAction SilentlyContinue }
             }
         }
     }
@@ -3340,11 +3400,11 @@ $script:CustomizeXaml = @"
                     <CheckBox x:Name="OptPowerAndUsb" Content="Power Plan, Best Perf Overlay, NVMe, PCIe ASPM &amp; USB Idle" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Native Balanced + Win11 Best Performance overlay; Disk/NVMe/AHCI/Wake/ASPM/USB Suspend = 0; USB hub power saving off." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptMouseAndKeys" Content="Mouse Raw Precision, Crisp Keyboard &amp; Anti-Interrupt Keys" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Disables Windows Pointer Precision acceleration, sets crisp Keyboard repeat (0/31) and turns off StickyKeys / FilterKeys / ToggleKeys popups." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptMouseAndKeys" Content="Mouse 1:1 Raw Precision (6/11), Crisp Keyboard &amp; Anti-Interrupt Keys" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Disables Pointer Precision acceleration &amp; applies 6/11 (1:1) sensitivity live via Win32 API (keeps MouseDataQueueSize stock for 4K/8KHz mice), sets Keyboard repeat (0/31) &amp; turns off StickyKeys/FilterKeys popups." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptDisplayAndGame" Content="Display MPO, HAGS, DirectX Flip-Model + VRR &amp; Game Mode" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Keeps MPO ON, enables HAGS, removes DISABLEDXMAXIMIZEDWINDOWEDMODE, merges Flip-Model + VRR without overwriting AutoHDR, sets CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptDisplayAndGame" Content="Display MPO, HAGS, CS2 High DPI Scaling Fix, Flip-Model + VRR &amp; Game Mode" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Keeps MPO ON, enables HAGS, sets cs2.exe High DPI Override (Application + Program DPI, removing DISABLEDXMAXIMIZEDWINDOWEDMODE), merges Flip-Model + VRR, sets CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptCs2VideoOptimal" Content="Optimal CS2 Video Settings, High CPU Priority &amp; Reflex (Backed Up)" Style="{StaticResource OptChk}"/>
                     <TextBlock x:Name="SubCs2VideoOptimal" Text="Sets FACEIT-safe High CPU Priority (IFEO CpuPriorityClass=3 + -high), MSAA&lt;=2x, AO/VSync/FSR=OFF, HDR=Performance (if HDR Performance looks grainy or worse visually, switch HDR back to Quality in CS2 Video), Dynamic Shadows=All, Low Texture/Particles/Shaders &amp; Bilinear (resolution untouched). On 8C/16T+ @ &lt;=1280x960 disables Reflex + adds -noreflex; enables Reflex otherwise." Style="{StaticResource OptSub}"/>
