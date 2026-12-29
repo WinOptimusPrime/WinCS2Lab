@@ -2696,7 +2696,7 @@ $script:WpfXaml = @"
             <!-- Right Column: Smart NVIDIA Auto-OC + Match-Day Utilities -->
             <Grid Grid.Column="2">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="1.35*"/>
+                    <RowDefinition Height="1.15*"/>
                     <RowDefinition Height="12"/>
                     <RowDefinition Height="1*"/>
                 </Grid.RowDefinitions>
@@ -2745,14 +2745,16 @@ $script:WpfXaml = @"
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock x:Name="LblMatchHdr" Grid.Row="0" Text="MATCH-DAY UTILITIES" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,10"/>
+                        <TextBlock x:Name="LblMatchHdr" Grid.Row="0" Text="MATCH-DAY UTILITIES" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,7"/>
                         <StackPanel Grid.Row="1" VerticalAlignment="Center">
-                            <Button x:Name="BtnSteamAffinity" Content="Launch Steam (No Core 0 Affinity)" Style="{StaticResource ActionBtn}" Background="#1E1B4B" BorderBrush="#6366F1" Margin="0,0,0,8"
+                            <Button x:Name="BtnSteamAffinity" Content="Launch Steam (No Core 0 Affinity)" Style="{StaticResource ActionBtn}" Padding="12,7" Background="#1E1B4B" BorderBrush="#6366F1" Margin="0,0,0,6"
                                     ToolTip="Cleanly restarts Steam without CPU 0 &amp; 1 so CS2 inherits clean non-Core-0 affinity with FACEIT AC"/>
-                            <Button x:Name="BtnMatchMode" Content="CS2 Match Mode (Stop Sensors/Browsers + RAM)" Style="{StaticResource ActionBtn}" Margin="0,0,0,8"
+                            <Button x:Name="BtnMatchMode" Content="CS2 Match Mode (Stop Sensors/Browsers + RAM)" Style="{StaticResource ActionBtn}" Padding="12,7" Margin="0,0,0,6"
                                     ToolTip="Closes heavy browsers &amp; hardware sensor-polling tools (HWiNFO/RTSS/Overwolf) and trims idle working sets while keeping Steam, FACEIT AC, TS3 &amp; Discord running"/>
-                            <Button x:Name="BtnCleanCaches" Content="Clean GPU Shader &amp; Temp Caches" Style="{StaticResource ActionBtn}"
+                            <Button x:Name="BtnCleanCaches" Content="Clean GPU Shader &amp; Temp Caches" Style="{StaticResource ActionBtn}" Padding="12,7" Margin="0,0,0,6"
                                     ToolTip="Safely clears NVIDIA DXCache/GLCache, DirectX D3DSCache &amp; Temp without touching Steam/CS2 configs"/>
+                            <Button x:Name="BtnOpenJitterLab" Content="Launch WinJitterLab (60Hz Ping &amp; Bufferbloat)" Style="{StaticResource ActionBtn}" Padding="12,7" Background="#082F49" BorderBrush="#38BDF8" Foreground="#BAE6FD"
+                                    ToolTip="Opens companion tool WinJitterLab to test live 60Hz ping/jitter, 3-phase bufferbloat &amp; FACEIT/Valve server routes"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -2919,7 +2921,7 @@ function Start-WinCS2LabGui {
         'TxtRamTotal','TxtRamFree','TxtStorage','TxtNetSummary','TxtTcpStatus','TxtSecurity',
         'LstChecklist','BtnTabAudit','BtnTabBloat','BtnOpenUninstall','PanelBloat','TxtBloatSummary','LstBloat','TxtLog',
         'TxtOcMatched','TxtOcCurve','TxtOcNote','TxtAbStatus',
-        'BtnSmartOc','BtnRevertOc','BtnSteamAffinity','BtnMatchMode','BtnCleanCaches',
+        'BtnSmartOc','BtnRevertOc','BtnSteamAffinity','BtnMatchMode','BtnCleanCaches','BtnOpenJitterLab',
         'BtnOptimizeAll','BtnCustomize','BtnRescan','BtnRevertAll',
         'TxtFooter','BarBusy'
     )) {
@@ -2980,6 +2982,7 @@ function Start-WinCS2LabGui {
             $ctl.BtnSteamAffinity.Content = 'Iniciar Steam (Sin Core 0)'
             $ctl.BtnMatchMode.Content   = 'Modo Partida CS2 (Cerrar Sensores/Navegadores + RAM)'
             $ctl.BtnCleanCaches.Content = & $u 'Limpiar Cach\u00E9s GPU y Temporales'
+            $ctl.BtnOpenJitterLab.Content = 'Abrir WinJitterLab (Test Ping 60Hz y Jitter)'
             $ctl.BtnOptimizeAll.Content = 'Optimizar Windows 11 para CS2 (1 Clic)'
             $ctl.BtnCustomize.Content   = "Personalizar ($cnt/$($selectedOptions.Count))"
             $ctl.BtnRescan.Content      = 'Reescanear'
@@ -3005,6 +3008,7 @@ function Start-WinCS2LabGui {
             $ctl.BtnSteamAffinity.Content = 'Launch Steam (No Core 0 Affinity)'
             $ctl.BtnMatchMode.Content   = 'CS2 Match Mode (Stop Sensors/Browsers + RAM)'
             $ctl.BtnCleanCaches.Content = 'Clean GPU Shader & Temp Caches'
+            $ctl.BtnOpenJitterLab.Content = 'Launch WinJitterLab (60Hz Ping & Bufferbloat)'
             $ctl.BtnOptimizeAll.Content = '1-Click Optimize Windows 11 for CS2'
             $ctl.BtnCustomize.Content   = "Customize ($cnt/$($selectedOptions.Count))"
             $ctl.BtnRescan.Content      = 'Rescan'
@@ -3343,6 +3347,16 @@ function Start-WinCS2LabGui {
             param($st)
             $st.StatusMsg = Invoke-CleanCachesAction -LogQueue $st.LogQueue
         } @($state)
+    })
+
+    $ctl.BtnOpenJitterLab.Add_Click({
+        try {
+            $wjlDir = Join-Path $env:USERPROFILE 'WinJitterLab'
+            if (-not (Test-Path $wjlDir)) { New-Item -Path $wjlDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null }
+            Set-Content -Path (Join-Path $wjlDir 'lang.txt') -Value $script:UiLang -Encoding ASCII -Force -ErrorAction SilentlyContinue
+            Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"irm https://raw.githubusercontent.com/WinOptimusPrime/WinJitterLab/main/WinJitterLab.ps1 | iex`""
+            $state.StatusMsg = if ($script:UiLang -eq 'es') { 'Abriendo WinJitterLab (Telemetria 60Hz y Bufferbloat)...' } else { 'Launching companion tool WinJitterLab (60Hz Ping & Bufferbloat)...' }
+        } catch {}
     })
 
     # 120ms UI refresh timer
