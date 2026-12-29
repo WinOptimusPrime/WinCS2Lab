@@ -942,6 +942,65 @@ public static class WinCS2LabNvDrs {
 
 #region --- Baseline Backup, 1-Click Full Optimize & 1-Click Factory Revert ---
 
+function Set-Win11PowerOverlay([string]$OverlayGuid) {
+    # Official Windows 11 Power Mode Overlay API (powrprof.dll) + registry persistence
+    # Best Performance = ded574b5-45a0-4f42-8737-46345c09c238 | Balanced = 00000000-0000-0000-0000-000000000000
+    if (-not ('WinCS2LabPowerOverlay' -as [type])) {
+        $pCode = @"
+using System;
+using System.Runtime.InteropServices;
+public static class WinCS2LabPowerOverlay {
+    [DllImport("powrprof.dll", EntryPoint = "PowerSetActiveOverlayScheme")]
+    public static extern uint PowerSetActiveOverlayScheme(ref Guid OverlaySchemeGuid);
+    [DllImport("powrprof.dll", EntryPoint = "PowerGetEffectiveOverlayScheme")]
+    public static extern uint PowerGetEffectiveOverlayScheme(out Guid EffectiveOverlayGuid);
+}
+"@
+        try { Add-Type -TypeDefinition $pCode -Language CSharp -ErrorAction SilentlyContinue } catch {}
+    }
+    try {
+        $g = [Guid]::Parse($OverlayGuid)
+        if ('WinCS2LabPowerOverlay' -as [type]) {
+            $null = [WinCS2LabPowerOverlay]::PowerSetActiveOverlayScheme([ref]$g)
+        }
+    } catch {}
+    $ovPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes'
+    if (Test-Path $ovPath) {
+        if ($OverlayGuid -eq '00000000-0000-0000-0000-000000000000') {
+            Remove-ItemProperty -Path $ovPath -Name 'ActiveOverlayAcPowerScheme' -ErrorAction SilentlyContinue
+        } else {
+            Set-ItemProperty -Path $ovPath -Name 'ActiveOverlayAcPowerScheme' -Value $OverlayGuid -Type String -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Get-Win11PowerOverlay {
+    if (-not ('WinCS2LabPowerOverlay' -as [type])) {
+        $pCode = @"
+using System;
+using System.Runtime.InteropServices;
+public static class WinCS2LabPowerOverlay {
+    [DllImport("powrprof.dll", EntryPoint = "PowerSetActiveOverlayScheme")]
+    public static extern uint PowerSetActiveOverlayScheme(ref Guid OverlaySchemeGuid);
+    [DllImport("powrprof.dll", EntryPoint = "PowerGetEffectiveOverlayScheme")]
+    public static extern uint PowerGetEffectiveOverlayScheme(out Guid EffectiveOverlayGuid);
+}
+"@
+        try { Add-Type -TypeDefinition $pCode -Language CSharp -ErrorAction SilentlyContinue } catch {}
+    }
+    if ('WinCS2LabPowerOverlay' -as [type]) {
+        try {
+            $g = [Guid]::Empty
+            if ([WinCS2LabPowerOverlay]::PowerGetEffectiveOverlayScheme([ref]$g) -eq 0) {
+                return $g.ToString().ToLower()
+            }
+        } catch {}
+    }
+    $val = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes' -Name 'ActiveOverlayAcPowerScheme' -ErrorAction SilentlyContinue).ActiveOverlayAcPowerScheme
+    if ($val) { return ([string]$val).ToLower() }
+    return '00000000-0000-0000-0000-000000000000'
+}
+
 function Save-BaselineOnce([object]$LogQueue = $null) {
     $dataDir = Join-Path $env:USERPROFILE 'WinCS2Lab'
     if (-not (Test-Path $dataDir)) { New-Item -Path $dataDir -ItemType Directory -Force | Out-Null }
@@ -1033,11 +1092,19 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
     # NIC & TCP/UDP
     $nicAdv = @{}
     $nicBindings = @{}
-    $nicName = $null; $nicGuid = $null; $pacerEn = $true; $dnsV4 = @(); $dnsV6 = @()
+    $nicName = $null; $nicGuid = $null; $nicPnpId = $null; $pacerEn = $true; $dnsV4 = @(); $dnsV6 = @()
     $tcpAck = $null; $tcpNd = $null; $nbOpt = $null; $nicPnp = $null; $nicPll = $null; $nicClsPath = $null
+    $nicMsiSupported = $null; $nicDevPriority = $null
     if ($nic) {
         $nicName = $nic.Name
         $nicGuid = $nic.InterfaceGuid
+        $nicPnpId = $nic.PnPDeviceID
+        if ($nicPnpId) {
+            $nicMsiKey = "HKLM:\SYSTEM\CurrentControlSet\Enum\$nicPnpId\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties"
+            $nicAffKey = "HKLM:\SYSTEM\CurrentControlSet\Enum\$nicPnpId\Device Parameters\Interrupt Management\Affinity Policy"
+            if (Test-Path $nicMsiKey) { $nicMsiSupported = (Get-ItemProperty $nicMsiKey -Name 'MSISupported' -ErrorAction SilentlyContinue).MSISupported }
+            if (Test-Path $nicAffKey) { $nicDevPriority  = (Get-ItemProperty $nicAffKey -Name 'DevicePriority' -ErrorAction SilentlyContinue).DevicePriority }
+        }
         Get-NetAdapterAdvancedProperty -Name $nicName -ErrorAction SilentlyContinue | ForEach-Object {
             if ($_.RegistryKeyword) { $nicAdv[$_.RegistryKeyword] = ($_.RegistryValue -join ',') }
         }
@@ -1080,6 +1147,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
     $backup = [ordered]@{
         SavedAt                   = (Get-Date).ToString('o')
         PreviousPowerPlanGuid     = $activeGuid
+        PreviousPowerOverlayGuid  = (Get-Win11PowerOverlay)
         Services                  = $svcBak
         ScheduledTasks            = $taskBak
         UsbPower                  = $usbBak
@@ -1133,6 +1201,9 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         Network                   = @{
             NicName                  = $nicName
             NicGuid                  = $nicGuid
+            NicPnpId                 = $nicPnpId
+            NicMsiSupported          = $nicMsiSupported
+            NicDevicePriority        = $nicDevPriority
             NicClassPath             = $nicClsPath
             PnPCapabilities          = $nicPnp
             PowerDownPll             = $nicPll
@@ -1227,13 +1298,15 @@ function Invoke-FullCs2OptimizeAction {
         powercfg /setacvalueindex $planGuid SUB_PCIEXPRESS ASPM 0 2>$null
         powercfg /setacvalueindex $planGuid 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 2>$null
         powercfg /setactive $planGuid 2>$null
+        # Set Windows 11 Power Mode Overlay to Best Performance (works seamlessly with Native Balanced)
+        Set-Win11PowerOverlay 'ded574b5-45a0-4f42-8737-46345c09c238'
 
         $usbOffCount = 0
         Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue |
             Where-Object { $_.InstanceName -match 'USB\\ROOT_HUB|HID\\VID_|USB\\VID_' -and $_.Enable -eq $true } | ForEach-Object {
                 try { Set-CimInstance -InputObject $_ -Property @{ Enable = $false } -ErrorAction Stop; $usbOffCount++ } catch {}
             }
-        Write-AppLog "[OK] Disabled Disk/NVMe/AHCI/Wake/PCIe-ASPM/USB-Suspend & turned off USB power saving on $usbOffCount devices." $LogQueue
+        Write-AppLog "[OK] Best Performance Power Overlay active, Disk/NVMe/AHCI/Wake/PCIe-ASPM/USB-Suspend=0 & USB power saving off ($usbOffCount devices)." $LogQueue
     } else {
         Write-AppLog "--- [1/6] Power Plan, NVMe & USB Idle (skipped by Customize) ---" $LogQueue
     }
@@ -1572,6 +1645,10 @@ function Invoke-FullCs2OptimizeAction {
                     }
                 }
                 if ($nic.PnPDeviceID) {
+                    $nicMsiPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($nic.PnPDeviceID)\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties"
+                    if (Test-Path $nicMsiPath) {
+                        Set-ItemProperty -Path $nicMsiPath -Name 'MSISupported' -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
+                    }
                     $nicAffPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($nic.PnPDeviceID)\Device Parameters\Interrupt Management\Affinity Policy"
                     if (-not (Test-Path $nicAffPath)) { New-Item -Path $nicAffPath -Force -ErrorAction SilentlyContinue | Out-Null }
                     Set-ItemProperty -Path $nicAffPath -Name 'DevicePriority' -Value 3 -Type DWord -Force -ErrorAction SilentlyContinue
@@ -1691,9 +1768,12 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
 
     $bak = Get-Content -Path $bakPath -Raw | ConvertFrom-Json
 
-    # 1. Power plan
+    # 1. Power plan & Windows 11 Power Mode Overlay
     if ($bak.PreviousPowerPlanGuid) {
         powercfg /setactive $bak.PreviousPowerPlanGuid 2>$null | Out-Null
+    }
+    if ($bak.PreviousPowerOverlayGuid) {
+        Set-Win11PowerOverlay $bak.PreviousPowerOverlayGuid
     }
     # 2. Services
     if ($bak.Services) {
@@ -1827,6 +1907,10 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
         if ($net.NicClassPath -and (Test-Path $net.NicClassPath)) {
             & $restoreDwSafe  $net.NicClassPath 'PnPCapabilities' $net.PnPCapabilities
             & $restoreStrSafe $net.NicClassPath 'PowerDownPll' $net.PowerDownPll
+        }
+        if ($net.NicPnpId) {
+            & $restoreDwSafe "HKLM:\SYSTEM\CurrentControlSet\Enum\$($net.NicPnpId)\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties" 'MSISupported' $net.NicMsiSupported
+            & $restoreDwSafe "HKLM:\SYSTEM\CurrentControlSet\Enum\$($net.NicPnpId)\Device Parameters\Interrupt Management\Affinity Policy" 'DevicePriority' $net.NicDevicePriority
         }
         if ($net.NicName) {
             if ($net.Bindings) {
@@ -2529,8 +2613,8 @@ $script:CustomizeXaml = @"
         <Border Grid.Row="1" Background="#111114" BorderBrush="#27272A" BorderThickness="1" CornerRadius="10" Padding="14,12">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <CheckBox x:Name="OptPowerAndUsb" Content="Power Plan, NVMe, PCIe ASPM &amp; USB Idle Fixes" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Native Balanced for Ryzen/X3D &amp; Intel Hybrid; Disk/NVMe/AHCI/Wake/ASPM/USB Suspend = 0; USB hub power saving off." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptPowerAndUsb" Content="Power Plan, Best Perf Overlay, NVMe, PCIe ASPM &amp; USB Idle" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Native Balanced + Win11 Best Performance overlay; Disk/NVMe/AHCI/Wake/ASPM/USB Suspend = 0; USB hub power saving off." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptMouseAndKeys" Content="Mouse Raw Precision &amp; Anti-Interrupt Keys" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Disables Windows Pointer Precision acceleration and StickyKeys / FilterKeys / ToggleKeys shortcut popups." Style="{StaticResource OptSub}"/>
@@ -2553,8 +2637,8 @@ $script:CustomizeXaml = @"
                     <CheckBox x:Name="OptNvidiaDrs" Content="NVIDIA Driver Profile (NVAPI DRS for cs2.exe)" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Max Performance, Uncapped FPS, Unlimited Shader Cache &amp; VSync Off for cs2.exe (auto-skipped on AMD/Intel)." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptNetworkBbr2" Content="Low-Jitter Ethernet + Safe Win11 BBRv2 + Kernel Pacing" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Low-jitter NIC properties, TX=512, ms_pacer &amp; UDP URO/USO off, Safe BBRv2 (tames background TCP) + 6 loopback tests, plus minimal/PC-dependent AFD &amp; TcpNoDelay keys." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptNetworkBbr2" Content="Low-Jitter Ethernet + MSI-X High Priority + Safe Win11 BBRv2" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Low-jitter NIC properties, MSI-X High Priority, TX/RX=512, ms_pacer &amp; UDP URO/USO off, Safe BBRv2 + 6 loopback tests, plus minimal/PC-dependent AFD &amp; TcpNoDelay keys." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptCloudflareDns" Content="Cloudflare IPv4 &amp; IPv6 DNS (1.1.1.1 / 1.0.0.1)" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Fast low-latency DNS on Ethernet (uncheck if you use Pi-hole, NextDNS, or custom DNS)." Style="{StaticResource OptSub}"/>
@@ -2634,7 +2718,7 @@ function Start-WinCS2LabGui {
         'Get-WinCS2ServiceTargets','Get-WinCS2PolicyTargets','Get-WinCS2TaskTargets','Get-DefaultOptimizeOptions','Test-IsAdmin','Write-AppLog',
         'Get-SteamAndCs2Paths','Get-ActiveEthernetAdapter','Test-WifiIsActive','Get-AfterburnerExePath',
         'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-FpsDrainSoftwareAudit','Get-SystemAuditSnapshot',
-        'Test-LoopbackTcp','Wait-NicUp','Invoke-ApplyNvidiaDrsCs2Profile','Save-BaselineOnce',
+        'Test-LoopbackTcp','Wait-NicUp','Invoke-ApplyNvidiaDrsCs2Profile','Set-Win11PowerOverlay','Get-Win11PowerOverlay','Save-BaselineOnce',
         'Invoke-FullCs2OptimizeAction','Invoke-FactoryRevertAction',
         'Invoke-SmartNvidiaOverclockAction','Invoke-RevertNvidiaOverclockAction',
         'Invoke-LaunchSteamNoCore0Action','Invoke-MatchModeAction','Invoke-CleanCachesAction'
