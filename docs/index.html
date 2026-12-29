@@ -413,7 +413,7 @@
       </div>
 
       <div class="metrics">
-        <div class="metric"><strong data-i18n="m1_v">1-Click</strong><span data-i18n="m1_l">All 11 modules ON + Customize</span></div>
+        <div class="metric"><strong data-i18n="m1_v">1-Click</strong><span data-i18n="m1_l">All 12 modules ON + Customize</span></div>
         <div class="metric"><strong data-i18n="m2_v">30+ GPUs</strong><span data-i18n="m2_l">Smart NVIDIA Auto-OC</span></div>
         <div class="metric"><strong>0%</strong><span data-i18n="m3_l">Background polling overhead</span></div>
         <div class="metric"><strong>100%</strong><span data-i18n="m4_l">JSON Baseline Revert</span></div>
@@ -486,7 +486,7 @@
             <div class="mock-cta">
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <span class="mock-pill-btn">1-Click Optimize Windows 11 for CS2</span>
-                <span class="mock-pill-btn" style="background:#18181B;border:1px solid #3F3F46;color:#F4F4F5;">Customize (11/12)</span>
+                <span class="mock-pill-btn" style="background:#18181B;border:1px solid #3F3F46;color:#F4F4F5;">Customize (12/13)</span>
               </div>
               <span class="mock-pill-btn amber">Factory Revert All</span>
             </div>
@@ -509,17 +509,17 @@
             <li>Activates native Windows <strong>Balanced</strong> plan + Windows 11 <strong>Best Performance</strong> power overlay so AMD PPM / 3D V-Cache &amp; Intel Thread Director schedule cores accurately</li>
             <li>Eliminates NVMe Primary/Secondary idle wake stalls, Disk Turn Off, AHCI LPM, Wake Timers, PCIe ASPM &amp; USB Selective Suspend</li>
             <li>Disables USB power saving on all USB Root Hubs &amp; gaming peripherals dynamically</li>
-            <li>Drops <code>Launch_Steam_CS2_NoCore0.bat</code> on your Desktop (excludes CPU 0 &amp; 1 for clean FACEIT-safe 1% lows)</li>
+            <li><strong>Default Steam No-Core-0 (8C/16T+):</strong> Configures Steam shortcuts &amp; auto-start so Steam always launches with <strong>Core 0 (CPUs 0 &amp; 1) disabled</strong> + saves <code>Launch_Steam_CS2_NoCore0.bat</code> (100% restored on Factory Revert)</li>
           </ul>
         </div>
 
         <div class="b-card span-5">
-          <div class="b-tag"><i></i><span data-i18n="c2_tag">02 · Input &amp; Display Pipeline</span></div>
-          <h3 data-i18n="c2_h3">Raw Mouse, MPO, HAGS &amp; DirectX Flip-Model + VRR</h3>
+          <div class="b-tag"><i></i><span data-i18n="c2_tag">02 · Input, Display &amp; Optimal CS2 Video</span></div>
+          <h3 data-i18n="c2_h3">Raw Mouse, MPO/HAGS, Optimal CS2 Video &amp; Reflex</h3>
           <ul data-i18n-html="c2_ul">
             <li>Disables OS Mouse Acceleration (Pointer Precision OFF), sets crisp Keyboard repeat (<code>0/31</code>) &amp; StickyKeys / FilterKeys popups OFF</li>
-            <li>Keeps Windows 11 <strong>MPO</strong> ON, enables <strong>HAGS</strong> (<code>HwSchMode=2</code>) &amp; cleans <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code></li>
-            <li>Merges <code>SwapEffectUpgradeEnable=1</code> + <code>VRROptimizeEnable=1</code> (preserving <code>AutoHDR</code>), CS2 High-Perf GPU, Game Mode ON, DVR OFF &amp; read-only <code>cs2_video.txt</code> audit (flags AO/HDR &amp; hardware-aware Reflex: <code>-noreflex</code> / Reflex OFF preferred by top pros on <strong>9800X3D+ @ 1280x960</strong>, Reflex ON default for everyone else)</li>
+            <li>Keeps Windows 11 <strong>MPO</strong> ON, enables <strong>HAGS</strong> (<code>HwSchMode=2</code>), merges <code>Flip-Model + VRR</code> (preserving <code>AutoHDR</code>) &amp; sets CS2 High-Perf GPU</li>
+            <li><strong>Optimal CS2 Video (Backed Up):</strong> Sets <code>AO/VSync/FSR OFF</code>, <code>HDR Performance</code>, Low Particles &amp; Shaders (keeps your resolution/MSAA/shadows untouched). Sets <code>-noreflex + Reflex OFF</code> on <strong>9800X3D+ @ 1280x960</strong> (preferred by top pros) and <strong>Reflex ON</strong> by default for everyone else</li>
           </ul>
         </div>
 
@@ -795,15 +795,15 @@
       cmd_bar: 'PowerShell 5.1+ · Administrador', copy_btn: 'Copiar',
       cmd_foot_l: 'Pulsa <kbd>Win</kbd> + <kbd>X</kbd> &rarr; <strong>Terminal (Admin)</strong> &rarr; Pega y pulsa Enter',
       cmd_foot_r: 'Sin instalación · Sin binarios · 100% código abierto',
-      m1_v: '1-Clic', m1_l: '11 módulos activos + Personalizar', m2_v: '30+ GPUs', m2_l: 'Auto-OC NVIDIA inteligente',
+      m1_v: '1-Clic', m1_l: '12 módulos activos + Personalizar', m2_v: '30+ GPUs', m2_l: 'Auto-OC NVIDIA inteligente',
       m3_l: 'Consumo en segundo plano', m4_l: 'Restauración exacta JSON',
       opt_eyebrow: 'LIMPIEZA REAL Y AJUSTE FINO PARA ENTUSIASTAS',
       opt_h2: 'Reduce el peso de Windows. Detecta apps que roban FPS. Sin romper nada.',
       opt_desc: 'Un Windows 11 recién instalado ya funciona bien — <strong>pero la mayoría de PCs gaming no están limpios.</strong> Suites RGB, overlays, grabadores y telemetría suelen robar entre un <strong>10 y 25% de tus 1% low FPS</strong>. WinCS2Lab aligera Windows, marca el software de terceros que penaliza FPS con su % estimado (sin desinstalar tus programas) y afina la latencia de bajo nivel.',
       c1_tag: '01 · CPU, Energía y Afinidad Core 0', c1_h3: 'Planificación AMD X3D / Intel Hybrid + Hardware sin suspensión',
-      c1_ul: '<li>Activa el plan nativo <strong>Equilibrado</strong> + modo <strong>Mejor rendimiento</strong> de Windows 11 para que AMD PPM / 3D V-Cache e Intel Thread Director funcionen correctamente</li><li>Elimina micro-pausas de ahorro en NVMe, apagado de disco, AHCI LPM, temporizadores, PCIe ASPM y suspensión selectiva USB</li><li>Desactiva el ahorro de energía en todos los concentradores USB y periféricos gaming</li><li>Crea <code>Launch_Steam_CS2_NoCore0.bat</code> en el Escritorio (excluye CPU 0 y 1 para 1% lows estables con FACEIT AC)</li>',
-      c2_tag: '02 · Entrada y Pipeline de Vídeo', c2_h3: 'Ratón Raw, MPO, HAGS y DirectX Flip-Model + VRR',
-      c2_ul: '<li>Desactiva la aceleración del ratón (Precisión del puntero OFF), ajusta repetición rápida de teclado (<code>0/31</code>) y desactiva avisos de StickyKeys / FilterKeys</li><li>Mantiene <strong>MPO</strong> de Windows 11 ON, activa <strong>HAGS</strong> (<code>HwSchMode=2</code>) y limpia <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code></li><li>Fusiona <code>SwapEffectUpgradeEnable=1</code> + <code>VRROptimizeEnable=1</code> (conservando <code>AutoHDR</code>), GPU de alto rendimiento para CS2, Modo Juego ON, DVR OFF y auditoría de solo lectura de <code>cs2_video.txt</code> (AO/HDR y Reflex según hardware: <code>-noreflex</code> + Reflex OFF preferido por pros en <strong>9800X3D+ a 1280x960</strong>; Reflex ON por defecto para el resto)</li>',
+      c1_ul: '<li>Activa el plan nativo <strong>Equilibrado</strong> + modo <strong>Mejor rendimiento</strong> de Windows 11 para que AMD PPM / 3D V-Cache e Intel Thread Director funcionen correctamente</li><li>Elimina micro-pausas de ahorro en NVMe, apagado de disco, AHCI LPM, temporizadores, PCIe ASPM y suspensión selectiva USB</li><li>Desactiva el ahorro de energía en todos los concentradores USB y periféricos gaming</li><li><strong>Steam sin Core 0 por defecto (8C/16T+):</strong> Configura los accesos directos e inicio de Steam para abrir siempre con <strong>Core 0 (CPUs 0 y 1) desactivado</strong> + crea <code>Launch_Steam_CS2_NoCore0.bat</code> (100% reversible)</li>',
+      c2_tag: '02 · Entrada, Pantalla y Vídeo CS2 Óptimo', c2_h3: 'Ratón Raw, MPO/HAGS, Vídeo Óptimo CS2 y Reflex',
+      c2_ul: '<li>Desactiva la aceleración del ratón (Precisión del puntero OFF), ajusta repetición rápida de teclado (<code>0/31</code>) y desactiva avisos de StickyKeys / FilterKeys</li><li>Mantiene <strong>MPO</strong> ON, activa <strong>HAGS</strong> (<code>HwSchMode=2</code>), fusiona <code>Flip-Model + VRR</code> (conservando <code>AutoHDR</code>) y fija GPU de alto rendimiento para CS2</li><li><strong>Vídeo Óptimo CS2 (con Backup):</strong> Aplica <code>AO/VSync/FSR OFF</code>, <code>HDR Rendimiento</code>, Partículas y Shaders Bajos (sin tocar tu resolución, MSAA ni sombras). En <strong>9800X3D+ a 1280x960</strong> aplica <code>-noreflex + Reflex OFF</code> (preferido por pros); en el resto activa <strong>Reflex ON</strong> por defecto</li>',
       c3_tag: '03 · Shell Limpio, Steam y Debloat Seguro', c3_h3: 'Menor huella en Windows 11 — Cero apps rotas',
       c3_ul: '<li><strong>Optimización de Steam WebView:</strong> Desactiva aceleración GPU (<code>GPUAccelWebViewsV3=0</code>), H.264 y desplazamiento suave en Steam para que <code>steamwebhelper.exe</code> no robe ciclos de GPU/DWM (mantiene Shift+Tab e invitaciones)</li><li><strong>Reducción estilo Win11Debloat:</strong> Desactiva apps UWP en segundo plano, retardo de inicio, precarga del Explorador, Inicio rápido, telemetría, IA/Recall de Windows/Notepad/Paint y <strong>Edge Startup Boost / modo segundo plano</strong></li><li>Elimina <strong>21 apps basura seguras</strong> y Recall sin tocar Microsoft Store, Xbox, OneDrive, Outlook, impresoras, búsqueda local, portapapeles ni contraseñas de Edge</li><li>Ajusta <strong>30 servicios seguros</strong> (<code>DiagTrack</code>, <code>WerSvc</code>, <code>WSAIFabricSvc</code>, <code>SysMain</code> — protege Wi-Fi) y <strong>54 tareas periódicas de telemetría</strong></li>',
       c4_tag: '04 · Red sin Jitter y Win11 BBRv2 Seguro', c4_h3: 'Elimina micro-picos de red sin romper Steam ni Discord',
