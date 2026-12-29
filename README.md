@@ -175,5 +175,5 @@ Windows scripts **cannot** modify BIOS settings — yet BIOS memory & CPU tuning
 ---
 
 <div align="center">
-  <sub>MIT License &middot; Sister project: <a href="https://github.com/WinOptimusPrime/WinJitterLab">WinJitterLab</a> (Live Bufferbloat &amp; Sub-ms Jitter Dashboard)</sub>
+  <sub>MIT License &middot; Sister project: <a href="https://winoptimusprime.github.io/WinJitterLab/">WinJitterLab</a> (Live Bufferbloat &amp; Sub-ms Jitter Dashboard)</sub>
 </div>
