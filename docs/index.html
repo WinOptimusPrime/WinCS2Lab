@@ -350,7 +350,7 @@
       <div class="logo">
         <div class="logo-mark">CS</div>
         WinCS2Lab
-        <span class="ver-pill">v1.6.0</span>
+        <span class="ver-pill">v1.7.0</span>
       </div>
       <div class="nav-links">
         <a href="#optimizations" class="hide-sm">Optimizations</a>
@@ -409,13 +409,13 @@
         <div class="app-frame">
           <div class="app-titlebar">
             <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
-            <span>WinCS2Lab v1.6 — Windows 11 CS2 Enthusiast Fine-Tuning &amp; Smart NVIDIA Auto-OC</span>
+            <span>WinCS2Lab v1.7 — Windows 11 CS2 Enthusiast Fine-Tuning, Debloat &amp; Smart NVIDIA Auto-OC</span>
             <span style="color:#34D399;">ADMIN MODE</span>
           </div>
           <div class="app-body">
             <div class="mock-head">
               <div style="text-align:left;">
-                <div style="font-weight:800;font-size:1rem;">WinCS2Lab <span style="color:#818CF8;font-size:0.78rem;">v1.6</span></div>
+                <div style="font-weight:800;font-size:1rem;">WinCS2Lab <span style="color:#818CF8;font-size:0.78rem;">v1.7</span></div>
                 <div style="font-size:0.74rem;color:#71717A;font-family:var(--mono);margin-top:2px;">Windows 11 Pro &middot; Auto-detected Steam &amp; cs2.exe &middot; FACEIT / VAC / Vanguard Safe</div>
               </div>
               <div class="mock-score"><small>CS2 READINESS</small><b>100%</b></div>
@@ -509,10 +509,10 @@
 
         <div class="b-card span-5">
           <div class="b-tag"><i></i>03 &middot; Clean Windows 11 Shell &amp; Debloat</div>
-          <h3>Zero Background Bloat — Zero Broken Apps</h3>
+          <h3>Reduced Windows 11 Footprint — Zero Broken Apps</h3>
           <ul>
-            <li>Disables Windows Telemetry, Windows 11 AI (Recall, Click-to-Do, AI Actions), <strong>Edge Startup Boost &amp; Background Mode</strong>, Web/Cortana Search, Widgets, Copilot, Transparency &amp; silent BitLocker auto-encryption</li>
-            <li>Removes <strong>21 safe consumer junk apps</strong> &amp; Recall while keeping Store, Xbox, OneDrive, Outlook, Printers, Local Search &amp; Edge passwords intact</li>
+            <li><strong>Win11Debloat-Class Footprint Trim:</strong> Disables UWP Background Apps, Startup Delay, Explorer Background Preloading, Fast Startup (Hiberboot), Storage Sense, Suggestions/Lockscreen Tips, Telemetry, Windows/Notepad/Paint AI &amp; Recall, and <strong>Edge Startup Boost &amp; Background Mode</strong></li>
+            <li>Removes <strong>21 safe consumer junk apps</strong> &amp; Recall while keeping Store, Xbox, OneDrive, Outlook, Printers, Local Search, Clipboard &amp; Edge passwords intact</li>
             <li>Trims <strong>30 safe background services</strong> (<code>DiagTrack</code>, <code>WerSvc</code>, <code>WSAIFabricSvc</code>, <code>SysMain</code> — protects Wi-Fi) &amp; <strong>54 periodic telemetry/CPU-spike tasks</strong></li>
           </ul>
         </div>
@@ -521,7 +521,7 @@
           <div class="b-tag green"><i></i>04 &middot; Low-Jitter Ethernet &amp; Safe Win11 BBRv2</div>
           <h3>Eliminate Micro-Bursts &amp; Loopback Crashes Simultaneously</h3>
           <ul>
-            <li>Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, Power Saving, LSOv2, RSC &amp; <code>ms_pacer</code> (keeps HW Checksums ON)</li>
+            <li><strong>100% Network Parity with WinJitterLab:</strong> Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, Power Saving, LSOv2, RSC, ARP/NS Offload, Wake-on-LAN, OS NIC Power Management &amp; <code>ms_pacer</code> (keeps HW Checksums ON)</li>
             <li>Sets optimal <code>TX=512 / RX=512</code>, High NIC IRQ priority, <code>PowerDownPll=0</code>, <code>PnPCapabilities=24</code>, OS <code>UDP URO/USO=disabled</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS</li>
             <li><strong>Safe BBRv2 + Kernel Pacing (<code>always</code>):</strong> Disables IPv4 &amp; IPv6 <code>loopbacklargemtu</code> first, runs <strong>6 live loopback stress tests</strong>, and auto-rolls back to CUBIC if anything fails</li>
           </ul>
