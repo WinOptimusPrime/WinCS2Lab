@@ -4,7 +4,7 @@
 
 **All-in-One 1-Click Windows 11 CS2 FPS, Latency, Low-Jitter Network & Smart NVIDIA Auto-OC Suite**
 
-[![Version](https://img.shields.io/badge/version-v1.3.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
+[![Version](https://img.shields.io/badge/version-v1.4.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
 [![Platform](https://img.shields.io/badge/Windows_11-PowerShell_5.1%2B-18181B?style=flat-square&logo=windows11&logoColor=white)](https://winoptimusprime.github.io/WinCS2Lab/)
 [![Anti-Cheat](https://img.shields.io/badge/FACEIT_%7C_VAC_%7C_Vanguard-100%25_Safe-10B981?style=flat-square)](#safety--anti-cheat-guarantees)
 [![License](https://img.shields.io/badge/License-MIT-27272A?style=flat-square)](LICENSE)
@@ -23,7 +23,7 @@ Press **Win + X** &rarr; **Terminal (Admin)** and run:
 irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 ```
 
-> Zero checkboxes. Zero compiled binaries. Auto-creates a System Restore Point + full JSON baseline backup before modifying anything, with **1-Click Factory Revert**.
+> All **11 proven optimization modules** are enabled by default for instant **1-Click Optimize** — or click **Customize (11/11)** anytime to uncheck anything you prefer to skip (such as Cloudflare DNS or Network). Auto-creates a System Restore Point + JSON baseline backup with **1-Click Factory Revert**.
 
 ---
 
