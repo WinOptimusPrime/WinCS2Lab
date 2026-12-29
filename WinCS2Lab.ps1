@@ -3729,7 +3729,7 @@ function Start-WinCS2LabGui {
             $dlg.FindName('OptMouseAndKeys').Content  = & $u 'Rat\u00F3n Sin Aceleraci\u00F3n, Teclado R\u00E1pido y Sin StickyKeys'
             $dlg.FindName('OptDisplayAndGame').Content = & $u 'Pantalla MPO, HAGS, DirectX Flip-Model + VRR y Modo Juego'
             $dlg.FindName('OptCs2VideoOptimal').Content = & $u 'V\u00EDdeo \u00D3ptimo CS2, Prioridad Alta CPU (FACEIT Seguro) y Reflex'
-            $dlg.FindName('SubCs2VideoOptimal').Text = & $u 'Aplica Prioridad Alta CPU segura para FACEIT (IFEO=3 + -high), MSAA<=2x, AO/VSync/FSR=OFF, HDR=Rendimiento (si HDR Rendimiento empeora los visuales o ves grano, c\u00E1mbialo a Calidad en CS2), Sombras Din\u00E1micas=Todas y Detalles Bajos. En 8C/16T+ a <=1280x960 desactiva Reflex + a\u00F1ade -noreflex.'
+            $dlg.FindName('SubCs2VideoOptimal').Text = & $u 'Aplica Prioridad Alta CPU segura para FACEIT (IFEO=3 + -high), MSAA<=2x, AO/VSync/FSR=OFF, HDR=Rendimiento (si HDR Rendimiento empeora los visuales o ves el v\u00EDdeo granulado, c\u00E1mbialo a Calidad en CS2), Sombras Din\u00E1micas=Todas y Detalles Bajos. En 8C/16T+ a <=1280x960 desactiva Reflex + a\u00F1ade -noreflex.'
             $dlg.FindName('OptCleanShell').Content    = & $u 'Shell Limpio, Steam WebView, Telemetr\u00EDa, IA y Edge 2\u00BA Plano'
             $dlg.FindName('OptSafeDebloat').Content   = 'Limpieza Segura de Bloatware y Windows Recall'
             $dlg.FindName('OptRamKernelMsi').Content  = 'RAM, Temporizador Kernel, MMCSS, PCIe MSI y Exclusiones Defender'
