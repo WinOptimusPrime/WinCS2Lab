@@ -950,7 +950,7 @@ function Get-SteamShortcutPaths {
 }
 
 function Get-Cs2VideoAdvisory([string]$SteamDir, [string]$CpuName = '', [bool]$IsNvidia = $false) {
-    # Inspects cs2_video.txt for high-impact CS2 FPS/latency video keys & hardware-aware Reflex
+    # Inspects cs2_video.txt for all optimal CS2 FPS/latency video keys, MSAA <= 2x & hardware-aware Reflex
     if (-not $SteamDir) { return [PSCustomObject]@{ Found = $false; Ok = $true; Detail = 'Not detected' } }
     $ud = Join-Path $SteamDir 'userdata'
     if (-not (Test-Path $ud)) { return [PSCustomObject]@{ Found = $false; Ok = $true; Detail = 'Not detected' } }
@@ -961,29 +961,35 @@ function Get-Cs2VideoAdvisory([string]$SteamDir, [string]$CpuName = '', [bool]$I
         $raw = Get-Content -Path $vidFile.FullName -Raw -ErrorAction Stop
         $issues = @()
         $notes  = @()
-        if ($raw -match '"setting\.mat_vsync"\s+"1"')                     { $issues += 'VSync ON' }
-        if ($raw -match '"setting\.videocfg_ao_detail"\s+"([1-9]\d*)"')   { $issues += 'Ambient Occlusion ON (+15-35 P1 FPS when OFF)' }
-        if ($raw -match '"setting\.videocfg_hdr_detail"\s+"-1"')          { $issues += 'HDR=Quality (set Performance)' }
-        if ($raw -match '"setting\.videocfg_fsr_detail"\s+"([1-9]\d*)"')  { $issues += 'FSR Enabled (disable for native clarity)' }
-        if ($raw -match '"setting\.videocfg_particle_detail"\s+"([1-9]\d*)"') { $issues += 'Particles High (Low reduces smoke drops)' }
-        if ($raw -match '"setting\.shaderquality"\s+"([1-9]\d*)"')        { $issues += 'Shaders High (Low reduces frametime spikes)' }
+        if ($raw -match '"setting\.mat_vsync"\s+"1"')                        { $issues += 'VSync ON' }
+        if ($raw -match '"setting\.videocfg_ao_detail"\s+"([1-9]\d*)"')      { $issues += 'Ambient Occlusion ON (+15-35 P1 FPS when OFF)' }
+        if ($raw -match '"setting\.videocfg_hdr_detail"\s+"-1"')             { $issues += 'HDR=Quality (set Performance)' }
+        if ($raw -match '"setting\.videocfg_fsr_detail"\s+"([1-9]\d*)"')     { $issues += 'FSR Enabled (disable for clarity)' }
+        if ($raw -match '"setting\.videocfg_particle_detail"\s+"([1-9]\d*)"'){ $issues += 'Particles High (set Low)' }
+        if ($raw -match '"setting\.shaderquality"\s+"([1-9]\d*)"')           { $issues += 'Shaders High (set Low)' }
+        if ($raw -match '"setting\.videocfg_texture_detail"\s+"([1-9]\d*)"') { $issues += 'Model/Texture High (set Low)' }
+        if ($raw -match '"setting\.r_texturefilteringquality"\s+"([1-9]\d*)"'){ $issues += 'Texture Filtering > Bilinear' }
+        if ($raw -match '"setting\.videocfg_dynamic_shadows"\s+"0"')         { $issues += 'Dynamic Shadows OFF (set All for competitive visibility)' }
+        if ($raw -match '"setting\.msaa_samples"\s+"(\d+)"' -and [int]$Matches[1] -gt 2) {
+            $issues += "MSAA $($Matches[1])x (cap at 2x MSAA or lower for higher 1% Lows)"
+        }
         if ($IsNvidia) {
             $resW = if ($raw -match '"setting\.defaultres"\s+"(\d+)"') { [int]$Matches[1] } else { 0 }
             $resH = if ($raw -match '"setting\.defaultresheight"\s+"(\d+)"') { [int]$Matches[1] } else { 0 }
-            $isProRes  = ($resW -eq 1280 -and $resH -eq 960)
-            $is9800Plus = ($CpuName -match '9[89]\d{2}X3D|1\d{4}X3D')
+            $isProRes  = ($resW -gt 0 -and $resH -gt 0 -and ($resW * $resH) -le (1280 * 960))
+            $isTopCpu  = ($CpuName -match '(7[89]\d{2}|9[89]\d{2}|1\d{4})\s*X3D|14900K')
             $hasLowLat = ($raw -match '"setting\.r_low_latency"\s+"(\d+)"')
             $lowLatVal = if ($hasLowLat) { [int]$Matches[1] } else { -1 }
 
-            if ($is9800Plus -and $isProRes) {
+            if ($isTopCpu -and $isProRes) {
                 if ($lowLatVal -eq 0) {
-                    $notes += 'Reflex OFF / -noreflex (preferred by top pros on 9800X3D+ @ 1280x960)'
+                    $notes += "Reflex OFF / -noreflex (pro default on 7800X3D/9800X3D+ @ ${resW}x${resH})"
                 } elseif ($lowLatVal -gt 0) {
-                    $issues += 'Reflex ON (9800X3D+ @ 1280x960 -> -noreflex + Reflex OFF preferred by top pros)'
+                    $issues += "Reflex ON (7800X3D/9800X3D+ @ ${resW}x${resH} -> -noreflex + Reflex OFF preferred by top pros)"
                 }
             } else {
                 if ($lowLatVal -eq 0) {
-                    $issues += 'NVIDIA Reflex OFF (enable Reflex default; -noreflex only for 9800X3D+ @ 1280x960)'
+                    $issues += 'NVIDIA Reflex OFF (enable Reflex default; -noreflex only for 7800X3D/9800X3D+ @ <=1280x960)'
                 } elseif ($lowLatVal -gt 0) {
                     $notes += 'NVIDIA Reflex Enabled (recommended default)'
                 }
@@ -991,7 +997,7 @@ function Get-Cs2VideoAdvisory([string]$SteamDir, [string]$CpuName = '', [bool]$I
         }
         if ($issues.Count -eq 0) {
             $extra = if ($notes.Count -gt 0) { ' | ' + ($notes -join ' | ') } else { '' }
-            return [PSCustomObject]@{ Found = $true; Ok = $true; Detail = "Optimal (AO/VSync/FSR OFF, HDR Perf, Low Shaders/Particles$extra)" }
+            return [PSCustomObject]@{ Found = $true; Ok = $true; Detail = "Optimal (MSAA<=2x, AO/VSync/FSR OFF, HDR Perf, DynShadows All, Low Details$extra)" }
         }
         $allMsg = $issues + $notes
         return [PSCustomObject]@{ Found = $true; Ok = $false; Detail = ($allMsg -join ' | ') }
@@ -1001,7 +1007,7 @@ function Get-Cs2VideoAdvisory([string]$SteamDir, [string]$CpuName = '', [bool]$I
 }
 
 function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [string]$CpuName, [bool]$IsNvidia, [object]$LogQueue = $null) {
-    # Applies optimal FPS/latency CS2 video keys without touching user resolution, monitor, aspect ratio, MSAA or shadows
+    # Applies ALL optimal CS2 FPS/latency video keys in 1 click (keeps resolution, monitor, fullscreen & aspect ratio intact)
     if (-not $SteamDir) { return 0 }
     $ud = Join-Path $SteamDir 'userdata'
     if (-not (Test-Path $ud)) { return 0 }
@@ -1013,7 +1019,7 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [string]$CpuName, [boo
     $bakRoot = Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'cs2_config_backup'
     if (-not (Test-Path $bakRoot)) { New-Item -Path $bakRoot -ItemType Directory -Force | Out-Null }
 
-    $is9800Plus = ($CpuName -match '9[89]\d{2}X3D|1\d{4}X3D')
+    $isTopCpu = ($CpuName -match '(7[89]\d{2}|9[89]\d{2}|1\d{4})\s*X3D|14900K')
     $updated = 0
 
     foreach ($vf in $vidFiles) {
@@ -1027,15 +1033,23 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [string]$CpuName, [boo
             $raw = [System.IO.File]::ReadAllText($vf.FullName, [System.Text.UTF8Encoding]::new($false))
             $resW = if ($raw -match '"setting\.defaultres"\s+"(\d+)"') { [int]$Matches[1] } else { 0 }
             $resH = if ($raw -match '"setting\.defaultresheight"\s+"(\d+)"') { [int]$Matches[1] } else { 0 }
-            $useNoReflex = ($IsNvidia -and $is9800Plus -and $resW -eq 1280 -and $resH -eq 960)
+            $isProRes    = ($resW -gt 0 -and $resH -gt 0 -and ($resW * $resH) -le (1280 * 960))
+            $useNoReflex = ($IsNvidia -and $isTopCpu -and $isProRes)
 
             $kvSet = [ordered]@{
-                'setting.mat_vsync'                 = '0'
-                'setting.videocfg_ao_detail'        = '0'
-                'setting.videocfg_hdr_detail'       = '3'
-                'setting.videocfg_fsr_detail'       = '0'
-                'setting.videocfg_particle_detail'  = '0'
-                'setting.shaderquality'             = '0'
+                'setting.mat_vsync'                  = '0'
+                'setting.videocfg_ao_detail'         = '0'
+                'setting.videocfg_hdr_detail'        = '3'
+                'setting.videocfg_fsr_detail'        = '0'
+                'setting.videocfg_particle_detail'   = '0'
+                'setting.shaderquality'              = '0'
+                'setting.videocfg_texture_detail'    = '0'
+                'setting.r_texturefilteringquality'  = '0'
+                'setting.videocfg_dynamic_shadows'   = '1'
+            }
+            # Cap MSAA at 2x or lower (if 4x/8x -> drop to 2x; if already 0 or 2 -> keep user's choice)
+            if ($raw -match '"setting\.msaa_samples"\s+"(\d+)"' -and [int]$Matches[1] -gt 2) {
+                $kvSet['setting.msaa_samples'] = '2'
             }
             if ($IsNvidia) {
                 $kvSet['setting.r_low_latency'] = if ($useNoReflex) { '0' } else { '1' }
@@ -1054,7 +1068,7 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [string]$CpuName, [boo
             [System.IO.File]::WriteAllText($vf.FullName, $newRaw, [System.Text.UTF8Encoding]::new($false))
             $updated++
 
-            # Hardware-aware -noreflex launch option in localconfig.vdf (ONLY on 9800X3D+ @ 1280x960; preserves existing options!)
+            # Hardware-aware -noreflex launch option in localconfig.vdf (7800X3D/9800X3D+ @ <=1280x960; preserves existing options!)
             $lcPath = Join-Path (Join-Path $ud $steamId) 'config\localconfig.vdf'
             if ($IsNvidia -and (Test-Path $lcPath)) {
                 $lcBak = Join-Path $idBakDir 'localconfig.vdf'
@@ -1083,8 +1097,8 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [string]$CpuName, [boo
                 }
             }
 
-            $refMsg = if (-not $IsNvidia) { 'Non-NVIDIA' } elseif ($useNoReflex) { 'Reflex OFF + -noreflex (9800X3D+ @ 1280x960 pro profile)' } else { 'NVIDIA Reflex Enabled (default)' }
-            Write-AppLog "[OK] Optimized CS2 video config ($steamId): VSync/AO/FSR OFF, HDR Performance, Low Particles/Shaders, $refMsg (resolution untouched; backed up)." $LogQueue
+            $refMsg = if (-not $IsNvidia) { 'Non-NVIDIA' } elseif ($useNoReflex) { "Reflex OFF + -noreflex (7800X3D/9800X3D+ @ ${resW}x${resH} pro default)" } else { 'NVIDIA Reflex Enabled (default)' }
+            Write-AppLog "[OK] Optimized CS2 video ($steamId): MSAA<=2x, VSync/AO/FSR OFF, HDR Perf, DynShadows All, Low Texture/Particles/Shaders, Bilinear, $refMsg (resolution kept; backed up)." $LogQueue
         } catch {
             Write-AppLog "[WARN] Could not update $($vf.FullName): $($_.Exception.Message)" $LogQueue
         }
@@ -1092,24 +1106,30 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [string]$CpuName, [boo
     return $updated
 }
 
+function Test-Is8Core16ThreadOrHigher {
+    if ([Environment]::ProcessorCount -lt 16) { return $false }
+    try {
+        $c = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($c -and [int]$c.NumberOfCores -ge 8 -and [int]$c.NumberOfLogicalProcessors -ge 16) { return $true }
+    } catch {}
+    return ([Environment]::ProcessorCount -ge 16)
+}
+
 function Invoke-ConfigureSteamNoCore0Default([string]$SteamExe, [int]$Cores, [int]$Threads, [bool]$WasSteamRunning, [object]$LogQueue = $null) {
-    # For every user with >=8 physical cores & >=16 threads (8C/16T+), make Steam open with Core 0 (CPUs 0 & 1) disabled by default!
+    # Configures Windows auto-start Steam, default Steam icons & CS2 steam:// shortcut to launch with Core 0 (CPUs 0 & 1) disabled
+    # Checked by default on 8C/16T+ CPUs; opt-in via Customize on smaller CPUs (requires >=4 threads)
     if (-not $SteamExe -or -not (Test-Path $SteamExe)) { return }
+    if ($Threads -lt 4) {
+        Write-AppLog "[SKIP] CPU has only $Threads threads - skipping Core 0 exclusion for safety." $LogQueue
+        return
+    }
     $allMask = if ($Threads -ge 64) { [uint64]::MaxValue } else { ([uint64]1 -shl $Threads) - 1 }
     $maskHex = ('{0:X}' -f ($allMask -band ([uint64]::MaxValue - 3)))
     $steamDir = Split-Path $SteamExe -Parent
 
-    # Always drop the 1-click Desktop helper .bat on >=8-thread CPUs
-    if ($Threads -ge 8) {
-        $deskBat = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Launch_Steam_CS2_NoCore0.bat'
-        $batBody = "@echo off`r`ntaskkill /F /IM steam.exe /T >nul 2>&1`r`ntimeout /t 2 /nobreak >nul`r`nstart `"`" /affinity $maskHex `"$SteamExe`"`r`n"
-        try { Set-Content -Path $deskBat -Value $batBody -Encoding ASCII -Force -ErrorAction SilentlyContinue } catch {}
-    }
-
-    if ($Cores -lt 8 -or $Threads -lt 16) {
-        Write-AppLog "[INFO] CPU is ${Cores}C/${Threads}T (<8C/16T) - Steam shortcuts left stock (Desktop No-Core-0 .bat still created)." $LogQueue
-        return
-    }
+    $deskBat = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Launch_Steam_CS2_NoCore0.bat'
+    $batBody = "@echo off`r`ntaskkill /F /IM steam.exe /T >nul 2>&1`r`ntimeout /t 2 /nobreak >nul`r`nstart `"`" /affinity $maskHex `"$SteamExe`"`r`n"
+    try { Set-Content -Path $deskBat -Value $batBody -Encoding ASCII -Force -ErrorAction SilentlyContinue } catch {}
 
     # 1. Patch all existing Steam.lnk shortcuts (Desktop, Public Desktop, Start Menu, Taskbar) with WindowStyle=7 (Minimized, zero flash) & native Steam icon
     $wsh = New-Object -ComObject WScript.Shell
@@ -1178,7 +1198,7 @@ if ($running.Count -gt 0) {
         }
     }
 
-    Write-AppLog "[OK] 8C/16T+ detected (${Cores}C/${Threads}T): Steam & CS2 shortcuts (steam://rungameid/730) now launch with Core 0 (CPUs 0 & 1) disabled by default (0x$maskHex; $patchedCount .lnk, Run=$runPatched, Protocol=$protoPatched)." $LogQueue
+    Write-AppLog "[OK] Steam auto-start, Steam icons & CS2 steam:// shortcut configured to launch with Core 0 (CPUs 0 & 1) disabled (${Cores}C/${Threads}T, affinity 0x$maskHex; $patchedCount .lnk, Run=$runPatched, Protocol=$protoPatched)." $LogQueue
 
     # 4. If Steam was running before optimization (and CS2 is NOT running), relaunch Steam immediately with Core 0 disabled
     $cs2Active = [bool](Get-Process -Name 'cs2' -ErrorAction SilentlyContinue)
@@ -1654,6 +1674,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
 }
 
 function Get-DefaultOptimizeOptions {
+    $is8C16T = Test-Is8Core16ThreadOrHigher
     return [ordered]@{
         PowerAndUsb       = $true
         MouseAndKeys      = $true
@@ -1667,7 +1688,7 @@ function Get-DefaultOptimizeOptions {
         NetworkBbr2       = $true
         CloudflareDns     = $true
         CleanShaderCaches = $true
-        Core0Shortcut     = $true
+        Core0Shortcut     = $is8C16T
         LockLink1Gbps     = $false
     }
 }
@@ -3270,7 +3291,7 @@ $script:CustomizeXaml = @"
                     <TextBlock Text="Keeps MPO ON, enables HAGS, removes DISABLEDXMAXIMIZEDWINDOWEDMODE, merges Flip-Model + VRR without overwriting AutoHDR, sets CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptCs2VideoOptimal" Content="Optimal CS2 In-Game Video Settings &amp; Hardware-Aware Reflex (Backed Up)" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Sets AO=OFF, HDR=Performance, VSync=OFF, FSR=OFF, Low Particles &amp; Shaders (keeps your resolution/MSAA/shadows untouched). On 9800X3D+ @ 1280x960 sets Reflex OFF + -noreflex (preferred by top pros); enables Reflex by default for everyone else." Style="{StaticResource OptSub}"/>
+                    <TextBlock Text="Sets MSAA&lt;=2x, AO/VSync/FSR=OFF, HDR=Performance, Dynamic Shadows=All, Low Texture/Particles/Shaders &amp; Bilinear (keeps your resolution untouched). On 7800X3D/9800X3D+ @ &lt;=1280x960 sets Reflex OFF + -noreflex (preferred by top pros); enables Reflex by default for everyone else." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptCleanShell" Content="Clean Windows 11 Shell, Steam WebView Tuning, Telemetry, AI &amp; Edge Bg Killer" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Disables Steam WebView GPU Accel/H264/SmoothScroll, UWP Background Apps, Startup Delay, Explorer Preloading, Fast Startup, Storage Sense, Telemetry, Windows/Notepad/Paint AI &amp; Recall, Edge Startup/Bg Mode &amp; Suggestions (keeps Shift+Tab, Clipboard &amp; Edge Passwords)." Style="{StaticResource OptSub}"/>
@@ -3454,7 +3475,7 @@ function Start-WinCS2LabGui {
 
     # Collect our functions so background runspaces can invoke them cleanly without freezing WPF
     $funcNames = @(
-        'Get-WinCS2ServiceTargets','Get-WinCS2PolicyTargets','Get-WinCS2TaskTargets','Get-DefaultOptimizeOptions','Test-IsAdmin','Write-AppLog',
+        'Get-WinCS2ServiceTargets','Get-WinCS2PolicyTargets','Get-WinCS2TaskTargets','Test-Is8Core16ThreadOrHigher','Get-DefaultOptimizeOptions','Test-IsAdmin','Write-AppLog',
         'Get-SteamAndCs2Paths','Get-ActiveEthernetAdapter','Test-WifiIsActive','Get-AfterburnerExePath',
         'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-FpsDrainSoftwareAudit','Get-SteamShortcutPaths','Get-Cs2VideoAdvisory','Get-SystemAuditSnapshot',
         'Test-LoopbackTcp','Wait-NicUp','Get-PowerCfgAcIndex','Resolve-NicEnumValue','Invoke-OptimizeCs2VideoConfig','Invoke-ConfigureSteamNoCore0Default','Invoke-ApplyNvidiaDrsCs2Profile','Set-Win11PowerOverlay','Get-Win11PowerOverlay','Save-BaselineOnce',
@@ -3636,10 +3657,15 @@ function Start-WinCS2LabGui {
         $dlg = [Windows.Markup.XamlReader]::Load($cReader)
         $dlg.Owner = $win
 
+        $is8C16TNow = if ($state.Snapshot) { ($state.Snapshot.Cores -ge 8 -and $state.Snapshot.Threads -ge 16) } else { Test-Is8Core16ThreadOrHigher }
         if ($script:UiLang -eq 'es') {
             $dlg.Title = & $u 'Personalizar M\u00F3dulos en 1 Clic - WinCS2Lab'
             $dlg.FindName('ModTitle').Text = & $u 'Personalizar M\u00F3dulos de Optimizaci\u00F3n (1 Clic)'
-            $dlg.FindName('ModSub').Text   = & $u '13 mejoras universales marcadas por defecto; 1 opci\u00F3n espec\u00EDfica de ISP (enlace 1.0 Gbps) es opcional.'
+            $dlg.FindName('ModSub').Text   = if ($is8C16TNow) {
+                & $u '13 mejoras \u00F3ptimas marcadas por defecto; 1 opci\u00F3n espec\u00EDfica de ISP (enlace 1.0 Gbps) es opcional.'
+            } else {
+                & $u '12 mejoras universales marcadas por defecto; Core 0 OFF y enlace 1.0 Gbps son opcionales en tu CPU.'
+            }
             $dlg.FindName('BtnSelectAll').Content    = 'Recomendados por Defecto'
             $dlg.FindName('BtnFpsOnly').Content      = 'Solo FPS (Sin Red)'
             $dlg.FindName('BtnSaveCustomize').Content = 'Guardar y Cerrar'
@@ -3655,8 +3681,18 @@ function Start-WinCS2LabGui {
             $dlg.FindName('OptNetworkBbr2').Content   = 'Ethernet Bajo Jitter + MSI-X Prioridad Alta + Win11 BBRv2 Seguro'
             $dlg.FindName('OptCloudflareDns').Content = 'DNS Cloudflare IPv4 e IPv6 (1.1.1.1 / 1.0.0.1)'
             $dlg.FindName('OptCleanShaderCaches').Content = & $u 'Limpiar Todos los Shaders (DirectX, NVIDIA/AMD/Intel y CS2 730)'
-            $dlg.FindName('OptCore0Shortcut').Content = 'Abrir Steam y Acceso Directo CS2 Sin Core 0 por Defecto (8C/16T+)'
+            $dlg.FindName('OptCore0Shortcut').Content = if ($is8C16TNow) {
+                'Abrir Steam y Acceso Directo CS2 Sin Core 0 por Defecto (8C/16T+)'
+            } else {
+                & $u '[Opcional - Puede no ser \u00F3ptimo en tu PC] Abrir Steam y CS2 Sin Core 0 (<8C/16T)'
+            }
             $dlg.FindName('OptLockLink1Gbps').Content = '[Opcional] Negociar 1.0 Gbps Full Duplex (Solo NIC 2.5G+ en fibra ~1G)'
+        } elseif (-not $is8C16TNow) {
+            $dlg.FindName('ModSub').Text = '12 universal improvements are checked by default; Core 0 exclusion & 1.0 Gbps link lock are opt-in on your CPU.'
+            $dlg.FindName('OptCore0Shortcut').Content = '[Optional - May Not Be Optimal on Your PC] Launch Steam & CS2 Without Core 0 (<8C/16T)'
+        }
+        if (-not $is8C16TNow) {
+            $dlg.FindName('OptCore0Shortcut').Foreground = $brushConv.ConvertFrom('#FBBF24')
         }
 
         $map = [ordered]@{
