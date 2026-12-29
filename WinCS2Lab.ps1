@@ -2325,21 +2325,23 @@ public static class WinCS2LabMouseApi {
                 Write-AppLog "[OK] Safe BBRv2 + Kernel Pacing=always active - all 6 IPv4/IPv6 loopback tests PASSED (Steam/localhost protected)." $LogQueue
             }
         }
-        # Optional (opt-in only, unchecked by default): Negotiate 1.0 Gbps Full Duplex on 2.5GbE+ NICs
-        # Specifically for ~1 Gbps over-provisioned fiber plans where >1G bursts trigger ISP BNG download bufferbloat
+        # Smart Low-Jitter Link Negotiation: ONLY touches *SpeedDuplex when live link is strictly > 1 Gbps (2.5GbE/5GbE/10GbE+)
+        # Never modifies 10 Mbps, 100 Mbps, or 1.0 Gbps links (prevents dropping 100 Mbps cables/switches!)
         if ($opt.LockLink1Gbps -and $nic) {
-            $sdProp = Get-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword '*SpeedDuplex' -ErrorAction SilentlyContinue
+            $nicSpeedBps = if ($null -ne $nic.Speed) { [int64]$nic.Speed } else { 0 }
+            $isAbove1G   = ($nicSpeedBps -gt 1000000000) -or ($nic.LinkSpeed -match '(2[.,]5|5|10|25|40|100)\s*Gbps')
+            $sdProp      = Get-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword '*SpeedDuplex' -ErrorAction SilentlyContinue
             if ($sdProp -and $sdProp.ValidDisplayValues -and $sdProp.ValidRegistryValues) {
-                $isAbove1G = ($nic.LinkSpeed -match '2\.5\s*Gbps|5\s*Gbps|10\s*Gbps')
-                $already1G = ($sdProp.DisplayValue -match '1\.0\s*Gbps\s*Full|1000\s*Mbps\s*Full')
+                $pat1G     = '(1[.,]0\s*Gbps|1000\s*Mbps).*(Full|Comple|Voll|Int)'
+                $already1G = ($sdProp.DisplayValue -match $pat1G)
                 if ($already1G) {
                     Write-AppLog "[INFO] '$($nic.Name)' is already negotiated at 1.0 Gbps Full Duplex." $LogQueue
                 } elseif (-not $isAbove1G) {
-                    Write-AppLog "[INFO] '$($nic.Name)' link is $($nic.LinkSpeed) (<=1 Gbps) - 1.0 Gbps ISP-BNG link lock not needed." $LogQueue
+                    Write-AppLog "[SKIP] '$($nic.Name)' link is $($nic.LinkSpeed) (<=1 Gbps) - leaving Speed & Duplex untouched (smart guard for 100 Mbps / 1 Gbps links)." $LogQueue
                 } else {
                     $target1G = $null
                     for ($si = 0; $si -lt $sdProp.ValidDisplayValues.Count; $si++) {
-                        if ($sdProp.ValidDisplayValues[$si] -match '1\.0\s*Gbps\s*Full|1000\s*Mbps\s*Full') {
+                        if ($sdProp.ValidDisplayValues[$si] -match $pat1G) {
                             $target1G = $sdProp.ValidRegistryValues[$si]
                             break
                         }
