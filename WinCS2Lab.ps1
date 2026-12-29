@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    WinCS2Lab v1.5.0 - Windows 11 CS2 Enthusiast Fine-Tuning, Low-Jitter Network & Smart NVIDIA Auto-OC Suite
+    WinCS2Lab v1.6.0 - Windows 11 CS2 Enthusiast Fine-Tuning, Low-Jitter Network & Smart NVIDIA Auto-OC Suite
     Run directly from PowerShell (Administrator recommended):
         irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 
@@ -54,7 +54,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$script:Version    = '1.5.0'
+$script:Version    = '1.6.0'
 $script:DataDir    = Join-Path $env:USERPROFILE 'WinCS2Lab'
 $script:BackupPath = Join-Path $script:DataDir 'baseline_backup.json'
 $script:DrsBakDir  = Join-Path $script:DataDir 'nvidia_drs_backup'
@@ -69,6 +69,9 @@ if (-not (Test-Path $script:DataDir)) {
 
 function Get-WinCS2ServiceTargets([bool]$WiredOnlyNoWifi) {
     $targets = [ordered]@{
+        'DiagTrack'                 = 'Disabled'
+        'WerSvc'                    = 'Disabled'
+        'WSAIFabricSvc'             = 'Disabled'
         'SysMain'                   = 'Disabled'
         'DusmSvc'                   = 'Disabled'
         'DPS'                       = 'Disabled'
@@ -80,6 +83,12 @@ function Get-WinCS2ServiceTargets([bool]$WiredOnlyNoWifi) {
         'DisplayEnhancementService' = 'Disabled'
         'SSDPSRV'                   = 'Disabled'
         'lmhosts'                   = 'Disabled'
+        'lfsvc'                     = 'Disabled'
+        'RemoteRegistry'            = 'Disabled'
+        'CscService'                = 'Disabled'
+        'tzautoupdate'              = 'Disabled'
+        'SEMgrSvc'                  = 'Disabled'
+        'shpamsvc'                  = 'Disabled'
         'StiSvc'                    = 'Manual'
         'edgeupdate'                = 'Manual'
         'WpnService'                = 'Manual'
@@ -96,20 +105,93 @@ function Get-WinCS2ServiceTargets([bool]$WiredOnlyNoWifi) {
     return $targets
 }
 
+function Get-WinCS2PolicyTargets {
+    # Universal, zero-breakage Windows 11 Telemetry, Privacy, AI/Recall, Search, GameDVR & Edge Background policies
+    # (Deliberately preserves Clipboard History, Edge Passwords/Autofill/Sign-in, Printer Spooler & local File Search)
+    return @(
+        # Telemetry & Feedback
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'; Name = 'AllowTelemetry';                 Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'; Name = 'LimitDumpCollection';            Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'; Name = 'LimitDiagnosticLogCollection';   Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'; Name = 'DisableOneSettingsDownloads';    Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'; Name = 'AllowDeviceNameInTelemetry';     Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'; Name = 'DoNotShowFeedbackNotifications'; Val = 1 },
+        # Cloud Consumer Content & Activity Upload
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent';   Name = 'DisableWindowsConsumerFeatures';       Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent';   Name = 'DisableCloudOptimizedContent';         Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent';   Name = 'DisableConsumerAccountStateContent';   Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System';         Name = 'PublishUserActivities';                Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System';         Name = 'UploadUserActivities';                 Val = 0 },
+        # Windows Search Web / Cortana / Cloud Spikes (local file search stays intact!)
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'; Name = 'AllowCortana';                Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'; Name = 'CortanaConsent';              Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'; Name = 'AllowSearchToUseLocation';    Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'; Name = 'DisableWebSearch';            Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'; Name = 'AllowCloudSearch';            Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'; Name = 'AllowCortanaAboveLock';       Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search'; Name = 'EnableDynamicContentInWSB';   Val = 0 },
+        # Windows 11 AI / Recall / Click-to-Do / AI Actions Background Overhead
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI';      Name = 'DisableClickToDo';            Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI';      Name = 'DisableAIDataAnalysis';       Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI';      Name = 'AllowRecallEnablement';       Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI';      Name = 'TurnOffSavingSnapshots';      Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI';      Name = 'DisableSettingsAgent';        Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer';       Name = 'HideAIActionsMenu';           Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer';       Name = 'DisableSearchBoxSuggestions'; Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer';       Name = 'DisableGraphRecentItems';     Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy';     Name = 'LetAppsAccessGenerativeAI';   Val = 2 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy';     Name = 'LetAppsAccessSystemAIModels'; Val = 2 },
+        # Machine-level Game DVR Policy (Game Mode stays ON)
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR';        Name = 'AllowGameDVR';                Val = 0 },
+        # Microsoft Edge Background & Startup Boost Killer (preserves Edge bookmarks, passwords, sync & autofill)
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'StartupBoostEnabled';                Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'BackgroundModeEnabled';              Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'DiagnosticData';                     Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'UserFeedbackAllowed';                Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'HubsSidebarEnabled';                 Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'EdgeShoppingAssistantEnabled';       Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'ShowRecommendationsEnabled';         Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'ShowMicrosoftRewards';               Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'NewTabPageBingChatEnabled';          Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'WebWidgetAllowed';                   Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'SearchbarAllowed';                   Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'EdgeCollectionsEnabled';             Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'Microsoft365CopilotChatIconEnabled'; Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'CopilotPageContext';                 Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'CopilotCDPPageContext';              Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'EdgeHistoryAISearchEnabled';         Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'AIGenThemesEnabled';                 Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'BuiltInAIAPIsEnabled';               Val = 0 },
+        # Per-User Privacy & Start/Explorer Cleanliness
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo';   Name = 'Enabled';                                   Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy';           Name = 'TailoredExperiencesWithDiagnosticDataEnabled'; Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; Name = 'ShowCopilotButton';                         Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; Name = 'Start_IrisRecommendations';                 Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; Name = 'ShowSyncProviderNotifications';             Val = 0 }
+    )
+}
+
 function Get-WinCS2TaskTargets {
     return @(
         @{ Path = '\Microsoft\Windows\Application Experience\'; Name = 'MareBackup' },
+        @{ Path = '\Microsoft\Windows\Application Experience\'; Name = 'Microsoft Compatibility Appraiser Exp' },
         @{ Path = '\Microsoft\Windows\Application Experience\'; Name = 'PcaPatchDbTask' },
         @{ Path = '\Microsoft\Windows\Application Experience\'; Name = 'SdbinstMergeDbTask' },
+        @{ Path = '\Microsoft\Windows\Application Experience\'; Name = 'StartupAppTask' },
         @{ Path = '\Microsoft\Windows\CloudExperienceHost\';    Name = 'CreateObjectTask' },
+        @{ Path = '\Microsoft\Windows\Customer Experience Improvement Program\'; Name = 'Consolidator' },
+        @{ Path = '\Microsoft\Windows\Customer Experience Improvement Program\'; Name = 'UsbCeip' },
         @{ Path = '\Microsoft\Windows\Diagnosis\';              Name = 'RecommendedTroubleshootingScanner' },
         @{ Path = '\Microsoft\Windows\Diagnosis\';              Name = 'Scheduled' },
         @{ Path = '\Microsoft\Windows\Diagnosis\';              Name = 'UnexpectedCodepath' },
+        @{ Path = '\Microsoft\Windows\DiskDiagnostic\';         Name = 'Microsoft-Windows-DiskDiagnosticDataCollector' },
         @{ Path = '\Microsoft\Windows\Feedback\Siuf\';          Name = 'DmClient' },
         @{ Path = '\Microsoft\Windows\Feedback\Siuf\';          Name = 'DmClientOnScenarioDownload' },
         @{ Path = '\Microsoft\Windows\Maps\';                   Name = 'MapsToastTask' },
+        @{ Path = '\Microsoft\Windows\Maps\';                   Name = 'MapsUpdateTask' },
         @{ Path = '\Microsoft\Windows\Windows Error Reporting\';Name = 'QueueReporting' },
         @{ Path = '\Microsoft\XblGameSave\';                    Name = 'XblGameSaveTask' },
+        @{ Path = '\Microsoft\Windows\Flighting\FeatureConfig\'; Name = 'BootstrapUsageDataReporting' },
         @{ Path = '\Microsoft\Windows\Flighting\FeatureConfig\'; Name = 'GovernedFeatureUsageProcessing' },
         @{ Path = '\Microsoft\Windows\Flighting\FeatureConfig\'; Name = 'ReconcileFeatures' },
         @{ Path = '\Microsoft\Windows\Flighting\FeatureConfig\'; Name = 'SafeguardsReconciliation' },
@@ -135,12 +217,16 @@ function Get-WinCS2TaskTargets {
         @{ Path = '\Microsoft\Windows\ApplicationData\';         Name = 'appuriverifierdaily' },
         @{ Path = '\Microsoft\Windows\ApplicationData\';         Name = 'DsSvcCleanup' },
         @{ Path = '\Microsoft\Windows\MemoryDiagnostic\';        Name = 'ProcessMemoryDiagnosticEvents' },
+        @{ Path = '\Microsoft\Windows\MemoryDiagnostic\';        Name = 'RunFullMemoryDiagnostic' },
+        @{ Path = '\Microsoft\Windows\Offline Files\';           Name = 'Background Synchronization' },
+        @{ Path = '\Microsoft\Windows\Offline Files\';           Name = 'Logon Synchronization' },
         @{ Path = '\Microsoft\Windows\Shell\';                   Name = 'IndexerAutomaticMaintenance' },
         @{ Path = '\Microsoft\Windows\AppListBackup\';           Name = 'Backup' },
         @{ Path = '\Microsoft\Windows\AppListBackup\';           Name = 'BackupNonMaintenance' },
         @{ Path = '\Microsoft\Windows\CloudRestore\';            Name = 'Backup' },
         @{ Path = '\Microsoft\Windows\Work Folders\';            Name = 'Work Folders Logon Synchronization' },
-        @{ Path = '\Microsoft\Windows\Work Folders\';            Name = 'Work Folders Maintenance Work' }
+        @{ Path = '\Microsoft\Windows\Work Folders\';            Name = 'Work Folders Maintenance Work' },
+        @{ Path = '\Microsoft\Windows\Workplace Join\';          Name = 'Automatic-Device-Join' }
     )
 }
 
@@ -436,7 +522,11 @@ function Get-SystemAuditSnapshot {
     $persReg   = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -ErrorAction SilentlyContinue
     $mouseRawOk = ($mouseReg.MouseSpeed -eq '0' -and $mouseReg.MouseThreshold1 -eq '0' -and $mouseReg.MouseThreshold2 -eq '0')
     $stickyOff  = ($stickyReg.Flags -eq '10' -or $stickyReg.Flags -eq '506')
-    $shellCleanOk = ($dshReg.AllowNewsAndInterests -eq 0 -and $expPol.DisableSearchBoxSuggestions -eq 1 -and $copPol.TurnOffWindowsCopilot -eq 1 -and $persReg.EnableTransparency -eq 0)
+    $dcPol   = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection' -ErrorAction SilentlyContinue
+    $aiPol   = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI' -ErrorAction SilentlyContinue
+    $edgePol = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -ErrorAction SilentlyContinue
+    $polCleanOk = ($dcPol.AllowTelemetry -eq 0 -and $aiPol.AllowRecallEnablement -eq 0 -and $edgePol.StartupBoostEnabled -eq 0 -and $edgePol.BackgroundModeEnabled -eq 0)
+    $shellCleanOk = ($dshReg.AllowNewsAndInterests -eq 0 -and $expPol.DisableSearchBoxSuggestions -eq 1 -and $copPol.TurnOffWindowsCopilot -eq 1 -and $persReg.EnableTransparency -eq 0 -and $polCleanOk)
 
     $cpuName = if ($cpu) { $cpu.Name.Trim() } else { 'Unknown CPU' }
     $cores   = if ($cpu) { [int]$cpu.NumberOfCores } else { 4 }
@@ -567,7 +657,7 @@ function Get-SystemAuditSnapshot {
         [PSCustomObject]@{ Category = 'USB Hubs & Peripheral Power';   Ok = ($usbStillOn -eq 0); Detail = "$($usbDevs.Count) devices checked, $usbStillOn still power-saving" },
         [PSCustomObject]@{ Category = 'Mouse Raw Input & StickyKeys';  Ok = ($mouseRawOk -and $stickyOff); Detail = "PointerAccelOff:$mouseRawOk | StickyKeysPopupOff:$stickyOff" },
         [PSCustomObject]@{ Category = 'Display MPO & DX Flip-Model';   Ok = ($mpoEnabled -and $flipModelOk -and $cs2GpuPrefOk); Detail = "MPO:$mpoEnabled | FlipModel:$flipModelOk | CS2 HighPerf:$cs2GpuPrefOk" },
-        [PSCustomObject]@{ Category = 'Game Mode, DVR & Clean Shell';  Ok = ($gameModeOk -and $dvr.GameDVR_Enabled -ne 1 -and $shellCleanOk); Detail = "GameMode:$gameModeOk | DVR:$($dvr.GameDVR_Enabled) | Widgets/Bing/Copilot/Transp Off:$shellCleanOk" },
+        [PSCustomObject]@{ Category = 'Game Mode, Privacy, AI & Edge'; Ok = ($gameModeOk -and $dvr.GameDVR_Enabled -ne 1 -and $shellCleanOk); Detail = "GameMode:$gameModeOk | DVR:$($dvr.GameDVR_Enabled) | Telemetry/AI/EdgeBg/Widgets Off:$shellCleanOk" },
         [PSCustomObject]@{ Category = 'Kernel Timer, MMCSS & RAM';     Ok = $ramKernOk; Detail = "GlobalTimer:$($kernReg.GlobalTimerResolutionRequests) | PowerThrotOff:$($ptReg.PowerThrottlingOff) | DisablePagingExec:$($mmReg.DisablePagingExecutive)" },
         [PSCustomObject]@{ Category = 'HD Audio PCI MSI Mode';         Ok = $audioMsiOk; Detail = "$hdAudioMsi / $hdAudioTotal PCI Audio controllers using MSI" },
         [PSCustomObject]@{ Category = 'Background Services Trimmed';   Ok = ($svcOkCount -ge ($svcTargets.Count - 1)); Detail = "$svcOkCount / $($svcTargets.Count) safe non-essential services tuned" },
@@ -853,6 +943,17 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
     $inet  = Get-NetTCPSetting -SettingName 'Internet' -ErrorAction SilentlyContinue
     $inetC = Get-NetTCPSetting -SettingName 'InternetCustom' -ErrorAction SilentlyContinue
 
+    # Policy Snapshot (Telemetry, AI/Recall, Search, GameDVR, Edge Background Boost & Privacy)
+    $polBak = @()
+    foreach ($pt in (Get-WinCS2PolicyTargets)) {
+        $curVal = $null
+        if (Test-Path $pt.Path) {
+            $rp = Get-ItemProperty -Path $pt.Path -Name $pt.Name -ErrorAction SilentlyContinue
+            if ($rp) { $curVal = $rp.($pt.Name) }
+        }
+        $polBak += @{ Path = $pt.Path; Name = $pt.Name; Value = $curVal }
+    }
+
     $backup = [ordered]@{
         SavedAt                   = (Get-Date).ToString('o')
         PreviousPowerPlanGuid     = $activeGuid
@@ -860,6 +961,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         ScheduledTasks            = $taskBak
         UsbPower                  = $usbBak
         HdAudioMsi                = $msiBak
+        PolicySnapshot            = $polBak
         AddedDefenderPaths        = @()
         AddedDefenderProcesses    = @()
         UserSettings              = @{
@@ -1110,7 +1212,13 @@ function Invoke-FullCs2OptimizeAction {
         Get-ScheduledTask -TaskPath '\GoogleUser\GoogleUpdater\' -ErrorAction SilentlyContinue | ForEach-Object {
             Disable-ScheduledTask -TaskPath $_.TaskPath -TaskName $_.TaskName -ErrorAction SilentlyContinue | Out-Null
         }
-        Write-AppLog "[OK] Clean Shell applied (Widgets, Bing Search, Copilot, Transparency, Device Metadata & BitLocker auto-encrypt OFF)." $LogQueue
+        $polApplied = 0
+        foreach ($pt in (Get-WinCS2PolicyTargets)) {
+            if (-not (Test-Path $pt.Path)) { New-Item -Path $pt.Path -Force -ErrorAction SilentlyContinue | Out-Null }
+            Set-ItemProperty -Path $pt.Path -Name $pt.Name -Value ([int]$pt.Val) -Type DWord -Force -ErrorAction SilentlyContinue
+            $polApplied++
+        }
+        Write-AppLog "[OK] Clean Shell, Telemetry, AI/Recall & Edge Background Boost applied ($polApplied policies; Clipboard/Edge Passwords preserved)." $LogQueue
     } else {
         Write-AppLog "[SKIP] Clean Windows 11 Shell (unchecked)." $LogQueue
     }
@@ -1120,7 +1228,9 @@ function Invoke-FullCs2OptimizeAction {
             'Microsoft.BingSearch','Microsoft.BingNews','Microsoft.BingWeather','Microsoft.Copilot',
             'Microsoft.Windows.Ai.Copilot.Provider','Microsoft.Edge.GameAssist','Microsoft.WindowsFeedbackHub',
             'Microsoft.GetHelp','Microsoft.Getstarted','Clipchamp.Clipchamp','Microsoft.MicrosoftSolitaireCollection',
-            'Microsoft.People','Microsoft.MixedReality.Portal','Microsoft.Microsoft3DViewer','Microsoft.WindowsMaps','Microsoft.SkypeApp'
+            'Microsoft.People','Microsoft.MixedReality.Portal','Microsoft.Microsoft3DViewer','Microsoft.WindowsMaps','Microsoft.SkypeApp',
+            'Microsoft.549981C3F5F10','Microsoft.MicrosoftOfficeHub','Microsoft.PowerAutomateDesktop',
+            'Microsoft.Todos','MicrosoftCorporationII.QuickAssist'
         )
         $removedApps = 0
         foreach ($pkg in $safeBloat) {
@@ -1300,19 +1410,26 @@ function Invoke-FullCs2OptimizeAction {
                         $nicChanged++
                     }
                 }
-                # Optimal TX Ring Buffer = 512 (safe across Realtek, Intel, Killer & Aquantia drivers)
-                $txProp = $existing | Where-Object { $_.RegistryKeyword -eq '*TransmitBuffers' }
-                if ($txProp -and (($txProp.RegistryValue -join ',') -ne '512')) {
-                    $txSupports512 = $false
-                    if ($null -ne $txProp.NumericParameterMinValue -and $null -ne $txProp.NumericParameterMaxValue) {
-                        if ([int]$txProp.NumericParameterMinValue -le 512 -and [int]$txProp.NumericParameterMaxValue -ge 512) { $txSupports512 = $true }
-                    } elseif ($txProp.ValidRegistryValues -contains '512') {
-                        $txSupports512 = $true
+                # Optimal TX & RX Ring Buffers = 512 (safe across Realtek, Intel, Killer & Aquantia drivers)
+                foreach ($bufKw in @('*TransmitBuffers','*ReceiveBuffers')) {
+                    $bProp = $existing | Where-Object { $_.RegistryKeyword -eq $bufKw }
+                    if ($bProp -and (($bProp.RegistryValue -join ',') -ne '512')) {
+                        $supports512 = $false
+                        if ($null -ne $bProp.NumericParameterMinValue -and $null -ne $bProp.NumericParameterMaxValue) {
+                            if ([int]$bProp.NumericParameterMinValue -le 512 -and [int]$bProp.NumericParameterMaxValue -ge 512) { $supports512 = $true }
+                        } elseif ($bProp.ValidRegistryValues -contains '512') {
+                            $supports512 = $true
+                        }
+                        if ($supports512) {
+                            Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $bufKw -RegistryValue 512 -NoRestart -ErrorAction SilentlyContinue
+                            $nicChanged++
+                        }
                     }
-                    if ($txSupports512) {
-                        Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword '*TransmitBuffers' -RegistryValue 512 -NoRestart -ErrorAction SilentlyContinue
-                        $nicChanged++
-                    }
+                }
+                if ($nic.PnPDeviceID) {
+                    $nicAffPath = "HKLM:\SYSTEM\CurrentControlSet\Enum\$($nic.PnPDeviceID)\Device Parameters\Interrupt Management\Affinity Policy"
+                    if (-not (Test-Path $nicAffPath)) { New-Item -Path $nicAffPath -Force -ErrorAction SilentlyContinue | Out-Null }
+                    Set-ItemProperty -Path $nicAffPath -Name 'DevicePriority' -Value 3 -Type DWord -Force -ErrorAction SilentlyContinue
                 }
                 foreach ($comp in @('ms_lldp', 'ms_lltdio', 'ms_rspndr', 'ms_pacer')) {
                     $b = Get-NetAdapterBinding -Name $nic.Name -ComponentID $comp -ErrorAction SilentlyContinue
@@ -1535,6 +1652,12 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
         & $restoreDwSafe  'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' 'DODownloadMode' $ks.DODownloadMode
         & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastSendDatagramThreshold' $ks.AfdFastSend
         & $restoreDwSafe  'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastCopyReceiveThreshold' $ks.AfdFastCopy
+    }
+    # 8b. Restore Telemetry, AI/Recall, Search, GameDVR & Edge Background Policies
+    if ($bak.PolicySnapshot) {
+        foreach ($pt in $bak.PolicySnapshot) {
+            & $restoreDwSafe $pt.Path $pt.Name $pt.Value
+        }
     }
     try { Enable-MMAgent -MemoryCompression -ErrorAction SilentlyContinue } catch {}
 
@@ -1900,7 +2023,7 @@ function Invoke-CleanCachesAction([object]$LogQueue = $null) {
 $script:WpfXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinCS2Lab v1.5 - Windows 11 CS2 Enthusiast Fine-Tuning &amp; Smart NVIDIA Auto-OC"
+        Title="WinCS2Lab v1.6 - Windows 11 CS2 Enthusiast Fine-Tuning &amp; Smart NVIDIA Auto-OC"
         Width="1220" Height="820" MinWidth="1040" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         Background="#09090B" Foreground="#F4F4F5" FontFamily="Segoe UI">
@@ -1975,7 +2098,7 @@ $script:WpfXaml = @"
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="WinCS2Lab" FontSize="22" FontWeight="Bold" Foreground="#F4F4F5"/>
-                        <TextBlock Text=" v1.5" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
+                        <TextBlock Text=" v1.6" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
                         <Border x:Name="AdminBadge" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock x:Name="AdminBadgeText" Text="CHECKING..." FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
                         </Border>
@@ -2248,17 +2371,17 @@ $script:CustomizeXaml = @"
                     <CheckBox x:Name="OptDisplayAndGame" Content="Display MPO, DirectX Flip-Model &amp; Game Mode" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Keeps MPO ON, removes DISABLEDXMAXIMIZEDWINDOWEDMODE, enables Flip-Model, CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptCleanShell" Content="Clean Windows 11 Shell &amp; Hygiene" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Disables Widgets/News, Bing Search spikes, Copilot, DWM Transparency, Device Metadata polling &amp; silent BitLocker auto-encrypt." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptCleanShell" Content="Clean Windows 11 Shell, Telemetry, AI/Recall &amp; Edge Background Killer" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Disables Telemetry, Windows AI/Recall/Click-to-Do, Edge Startup Boost &amp; Background Mode, Web/Cortana search, Widgets, Copilot, Transparency &amp; GameDVR policy (keeps Clipboard &amp; Edge Passwords)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptSafeDebloat" Content="Safe Bloatware &amp; Windows Recall Cleanup" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Removes Bing/Copilot/GameAssist/Clipchamp/Solitaire/Recall (keeps Store, Xbox, OneDrive, Outlook &amp; Photos safe)." Style="{StaticResource OptSub}"/>
+                    <TextBlock Text="Removes 21 safe consumer bloat apps (Bing/Copilot/GameAssist/Clipchamp/Solitaire/Cortana/OfficeHub/PowerAutomate/ToDo/QuickAssist/Recall; keeps Store, Xbox, OneDrive, Outlook &amp; Photos safe)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptRamKernelMsi" Content="RAM, Kernel Timer, MMCSS, HD Audio MSI &amp; Defender Exclusions" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="HD Audio MSI &amp; CS2/FACEIT Defender exclusions (RTP stays ON), plus low/PC-dependent edge-case keys (DisablePagingExecutive, MemoryCompression, Prefetch, GlobalTimer, MMCSS)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptServicesAndTasks" Content="Safe Background Services &amp; CPU-Spike Scheduled Tasks" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Tunes 21 verified safe non-essential services (protects Wi-Fi on laptops) &amp; disables 43 periodic CPU-spike tasks." Style="{StaticResource OptSub}"/>
+                    <TextBlock Text="Tunes 30 verified safe non-essential services (DiagTrack, WerSvc, WSAIFabricSvc, SysMain, etc. - protects Wi-Fi/Printers/Search) &amp; disables 54 periodic telemetry/CPU-spike tasks." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptNvidiaDrs" Content="NVIDIA Driver Profile (NVAPI DRS for cs2.exe)" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Max Performance, Uncapped FPS, Unlimited Shader Cache &amp; VSync Off for cs2.exe (auto-skipped on AMD/Intel)." Style="{StaticResource OptSub}"/>
@@ -2340,7 +2463,7 @@ function Start-WinCS2LabGui {
 
     # Collect our functions so background runspaces can invoke them cleanly without freezing WPF
     $funcNames = @(
-        'Get-WinCS2ServiceTargets','Get-WinCS2TaskTargets','Get-DefaultOptimizeOptions','Test-IsAdmin','Write-AppLog',
+        'Get-WinCS2ServiceTargets','Get-WinCS2PolicyTargets','Get-WinCS2TaskTargets','Get-DefaultOptimizeOptions','Test-IsAdmin','Write-AppLog',
         'Get-SteamAndCs2Paths','Get-ActiveEthernetAdapter','Test-WifiIsActive','Get-AfterburnerExePath',
         'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-SystemAuditSnapshot',
         'Test-LoopbackTcp','Wait-NicUp','Invoke-ApplyNvidiaDrsCs2Profile','Save-BaselineOnce',
