@@ -1,6 +1,6 @@
-﻿<#
+<#
 .SYNOPSIS
-    WinCS2Lab v1.1.0 - All-in-One Windows 11 CS2 FPS, Latency & Smart NVIDIA Auto-OC Suite
+    WinCS2Lab v1.2.0 - All-in-One Windows 11 CS2 FPS, Latency & Smart NVIDIA Auto-OC Suite
     Run directly from PowerShell (Administrator recommended):
         irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 
@@ -49,7 +49,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$script:Version    = '1.1.0'
+$script:Version    = '1.2.0'
 $script:DataDir    = Join-Path $env:USERPROFILE 'WinCS2Lab'
 $script:BackupPath = Join-Path $script:DataDir 'baseline_backup.json'
 $script:DrsBakDir  = Join-Path $script:DataDir 'nvidia_drs_backup'
@@ -360,9 +360,13 @@ function Get-NvidiaGpuInfo {
     $driver = '--'
     $curGr = '--'; $maxGr = '--'; $curMem = '--'; $plW = '--'; $tempC = '--'
 
+    $smiExe = $null
     $smiCmd = Get-Command 'nvidia-smi' -ErrorAction SilentlyContinue
-    if ($smiCmd) {
-        $smiOut = & nvidia-smi --query-gpu=name,driver_version,clocks.current.graphics,clocks.max.graphics,clocks.current.memory,power.limit,temperature.gpu --format=csv,noheader,nounits 2>$null | Select-Object -First 1
+    if ($smiCmd) { $smiExe = $smiCmd.Source }
+    elseif (Test-Path 'C:\Windows\System32\nvidia-smi.exe') { $smiExe = 'C:\Windows\System32\nvidia-smi.exe' }
+    elseif (Test-Path 'C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe') { $smiExe = 'C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe' }
+    if ($smiExe) {
+        $smiOut = & $smiExe --query-gpu=name,driver_version,clocks.current.graphics,clocks.max.graphics,clocks.current.memory,power.limit,temperature.gpu --format=csv,noheader,nounits 2>$null | Select-Object -First 1
         if ($smiOut) {
             $parts = $smiOut -split ',\s*'
             if ($parts.Count -ge 7) {
@@ -436,14 +440,14 @@ function Get-SystemAuditSnapshot {
     $isX3D   = ($cpuName -match 'X3D')
     $isHybridIntel = ($cpuName -match 'Intel' -and $cpuName -match '1[2-5]\d{3}|Core\(TM\)\s*Ultra')
 
-    # Power plan & NVMe/PCIe/USB idle
+    # Power plan & NVMe/PCIe/USB idle (locale-independent hex index parsing for all Windows languages)
     $activePlanLine = (powercfg /getactivescheme 2>$null) -join ''
     $activePlanGuid = if ($activePlanLine -match '([0-9a-fA-F-]{36})') { $Matches[1].ToLower() } else { '' }
-    $activePlanName = if ($activePlanLine -match '\(([^)]+)\)') { $Matches[1] } else { 'Unknown' }
-    $nvmeQ = (powercfg /qh SCHEME_CURRENT 0012ee47-9041-4b5d-9b77-535fba8b1442 d639518a-e56d-4345-8af2-b9f32fb26109 2>$null | Select-String 'Current AC Power Setting Index') -join ''
-    $aspmQ = (powercfg /qh SCHEME_CURRENT SUB_PCIEXPRESS ASPM 2>$null | Select-String 'Current AC Power Setting Index') -join ''
-    $nvmeZero = ($nvmeQ -match '0x00000000')
-    $aspmZero = ($aspmQ -match '0x00000000')
+    $activePlanName = if ($activePlanLine -match '\(([^)]+)\)') { $Matches[1] } else { 'Balanced' }
+    $nvmeHex = (powercfg /qh SCHEME_CURRENT 0012ee47-9041-4b5d-9b77-535fba8b1442 d639518a-e56d-4345-8af2-b9f32fb26109 2>$null | Select-String ':\s*0x[0-9a-fA-F]{8}' | Select-Object -First 1) -join ''
+    $aspmHex = (powercfg /qh SCHEME_CURRENT SUB_PCIEXPRESS ASPM 2>$null | Select-String ':\s*0x[0-9a-fA-F]{8}' | Select-Object -First 1) -join ''
+    $nvmeZero = ($nvmeHex -match '0x00000000')
+    $aspmZero = ($aspmHex -match '0x00000000')
 
     # USB power saving check
     $usbDevs = @(Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue |
@@ -1124,7 +1128,7 @@ function Invoke-FullCs2OptimizeAction {
     if ($snap.Gpu.IsNvidia) {
         $null = Invoke-ApplyNvidiaDrsCs2Profile -LogQueue $LogQueue
     } else {
-        Write-AppLog "[INFO] Non-NVIDIA GPU ($($snap.Gpu.Name)) — skipped NVIDIA DRS tweaks." $LogQueue
+        Write-AppLog "[INFO] Non-NVIDIA GPU ($($snap.Gpu.Name)) - skipped NVIDIA DRS tweaks." $LogQueue
     }
     $bJson | ConvertTo-Json -Depth 6 | Set-Content -Path $bakPath -Encoding UTF8
 
@@ -1205,7 +1209,7 @@ function Invoke-FullCs2OptimizeAction {
         }
         Write-AppLog "[OK] Tuned Ethernet NIC '$($nic.Name)' ($nicChanged properties/bindings updated) + Cloudflare DNS set." $LogQueue
     } else {
-        Write-AppLog "[INFO] No wired Ethernet NIC active — skipped Ethernet hardware properties." $LogQueue
+        Write-AppLog "[INFO] No wired Ethernet NIC active - skipped Ethernet hardware properties." $LogQueue
     }
 
     # Safe BBRv2 + Kernel Pacing=always with IPv4/IPv6 loopbacklargemtu=disable FIRST + 6 live stress tests + auto-rollback
@@ -1228,9 +1232,9 @@ function Invoke-FullCs2OptimizeAction {
         netsh int tcp set supplemental Template=InternetCustom CongestionProvider=cubic 2>$null | Out-Null
         netsh int ipv4 set global loopbacklargemtu=enable 2>$null | Out-Null
         netsh int ipv6 set global loopbacklargemtu=enable 2>$null | Out-Null
-        Write-AppLog "[AUTO-ROLLBACK] Loopback test failed under BBR2 — safely reverted TCP to CUBIC." $LogQueue
+        Write-AppLog "[AUTO-ROLLBACK] Loopback test failed under BBR2 - safely reverted TCP to CUBIC." $LogQueue
     } else {
-        Write-AppLog "[OK] Safe BBRv2 + Kernel Pacing=always active — all 6 IPv4/IPv6 loopback tests PASSED (Steam/localhost protected)." $LogQueue
+        Write-AppLog "[OK] Safe BBRv2 + Kernel Pacing=always active - all 6 IPv4/IPv6 loopback tests PASSED (Steam/localhost protected)." $LogQueue
     }
 
     # Drop 1-click Desktop Steam No-Core-0 Launcher automatically (when Steam found & >= 8 threads)
@@ -1271,7 +1275,7 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
         netsh int ipv6 set global loopbacklargemtu=enable 2>$null | Out-Null
         netsh int udp set global uro=enabled 2>$null | Out-Null
         netsh int udp set global uso=enabled 2>$null | Out-Null
-        Write-AppLog "[OK] No baseline_backup.json found — restored default TCP/UDP stack." $LogQueue
+        Write-AppLog "[OK] No baseline_backup.json found - restored default TCP/UDP stack." $LogQueue
         return "[OK] Restored default Windows TCP/UDP stack."
     }
 
@@ -1318,7 +1322,7 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
     foreach ($dp in @($bak.AddedDefenderPaths))     { if ($dp) { Remove-MpPreference -ExclusionPath $dp -ErrorAction SilentlyContinue } }
     foreach ($pr in @($bak.AddedDefenderProcesses)) { if ($pr) { Remove-MpPreference -ExclusionProcess $pr -ErrorAction SilentlyContinue } }
 
-    # 7. User & Shell Settings
+    # 7. User & Shell Settings (full 100% restore)
     $us = $bak.UserSettings
     if ($us) {
         $restoreStr = {
@@ -1333,6 +1337,15 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
             if ($null -eq $val) { Remove-ItemProperty -Path $path -Name $name -ErrorAction SilentlyContinue }
             else { Set-ItemProperty -Path $path -Name $name -Value ([int]$val) -Type DWord -ErrorAction SilentlyContinue }
         }
+        & $restoreDwU 'HKCU:\Software\Microsoft\GameBar' 'AllowAutoGameMode' $us.AllowAutoGameMode
+        & $restoreDwU 'HKCU:\Software\Microsoft\GameBar' 'AutoGameModeEnabled' $us.AutoGameModeEnabled
+        & $restoreStr 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' 'DirectXUserGlobalSettings' $us.DirectXUserGlobalSettings
+        if ($us.Cs2Exe) {
+            & $restoreStr 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' $us.Cs2Exe $us.Cs2GpuPreference
+        }
+        & $restoreDwU 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'ContentDeliveryAllowed' $us.ContentDeliveryAllowed
+        & $restoreDwU 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'OemPreInstalledAppsEnabled' $us.OemPreInstalledAppsEnabled
+        & $restoreDwU 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' 'PreInstalledAppsEnabled' $us.PreInstalledAppsEnabled
         & $restoreStr 'HKCU:\Control Panel\Mouse' 'MouseSpeed' $us.MouseSpeed
         & $restoreStr 'HKCU:\Control Panel\Mouse' 'MouseThreshold1' $us.MouseThreshold1
         & $restoreStr 'HKCU:\Control Panel\Mouse' 'MouseThreshold2' $us.MouseThreshold2
@@ -1378,6 +1391,7 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
         $c2 = if ($net.InternetCustomCongestion) { $net.InternetCustomCongestion.ToLower() } else { 'cubic' }
         netsh int tcp set supplemental Template=Internet CongestionProvider=$c1 2>$null | Out-Null
         netsh int tcp set supplemental Template=InternetCustom CongestionProvider=$c2 2>$null | Out-Null
+        netsh int tcp set global pacingprofile=off 2>$null | Out-Null
         netsh int ipv4 set global loopbacklargemtu=enable 2>$null | Out-Null
         netsh int ipv6 set global loopbacklargemtu=enable 2>$null | Out-Null
         netsh int udp set global uro=enabled 2>$null | Out-Null
@@ -1435,9 +1449,14 @@ function Invoke-SmartNvidiaOverclockAction {
     # 1. Auto-install MSI Afterburner via winget if missing
     $abExe = Get-AfterburnerExePath
     if (-not $abExe) {
-        Write-AppLog "MSI Afterburner not found — auto-installing silently via winget..." $LogQueue
+        Write-AppLog "MSI Afterburner not found - auto-installing silently via winget..." $LogQueue
+        $wgPath = $null
         $wg = Get-Command 'winget' -ErrorAction SilentlyContinue
-        if (-not $wg) {
+        if ($wg) { $wgPath = $wg.Source }
+        elseif (Test-Path (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe')) {
+            $wgPath = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'
+        }
+        if (-not $wgPath) {
             $msg = "[ERROR] winget not found. Install MSI Afterburner manually from https://www.msi.com/Landing/afterburner/graphics-cards and click again."
             Write-AppLog $msg $LogQueue
             return $msg
@@ -1449,7 +1468,7 @@ function Invoke-SmartNvidiaOverclockAction {
         }
         foreach ($pkgId in $pkgOrder) {
             Write-AppLog "Running: winget install --id $pkgId --silent ..." $LogQueue
-            $proc = Start-Process -FilePath $wg.Source -ArgumentList "install --id $pkgId --silent --accept-package-agreements --accept-source-agreements --disable-interactivity" -Wait -PassThru -WindowStyle Hidden
+            $proc = Start-Process -FilePath $wgPath -ArgumentList "install --id $pkgId --silent --accept-package-agreements --accept-source-agreements --disable-interactivity" -Wait -PassThru -WindowStyle Hidden
             Start-Sleep -Seconds 2
             Get-Process -Name 'MSIAfterburner','RTSS','RTSSHooksLoader64','EncoderServer','EncoderServer64' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             $abExe = Get-AfterburnerExePath
@@ -1550,7 +1569,7 @@ Get-Process MSIAfterburner,RTSS | Stop-Process -Force
 
     $after = Get-NvidiaGpuInfo
     Write-AppLog "[LIVE] $($after.Name): Core=$($after.LiveCoreMHz) (Max $($after.LiveMaxCoreMHz)) | Mem=$($after.LiveMemMHz) | PL=$($after.LivePowerLimitW) | Temp=$($after.LiveTempC) | Afterburner Running=False" $LogQueue
-    return "[OK] Applied +$($prof.CoreMHz) Core / +$($prof.MemMHz) Mem / $($prof.PowerLimit)% PL on $($prof.MatchedModel) (Afterburner closed — 0% overhead)!"
+    return "[OK] Applied +$($prof.CoreMHz) Core / +$($prof.MemMHz) Mem / $($prof.PowerLimit)% PL on $($prof.MatchedModel) (Afterburner closed - 0% overhead)!"
 }
 
 function Invoke-RevertNvidiaOverclockAction {
@@ -1562,7 +1581,7 @@ function Invoke-RevertNvidiaOverclockAction {
     }
     $abExe = Get-AfterburnerExePath
     if (-not $abExe) {
-        if (-not $QuietIfMissing) { Write-AppLog "[INFO] MSI Afterburner not installed — GPU is already at stock." $LogQueue }
+        if (-not $QuietIfMissing) { Write-AppLog "[INFO] MSI Afterburner not installed - GPU is already at stock." $LogQueue }
         return "[INFO] GPU already at stock."
     }
     Start-Process -FilePath $abExe -ArgumentList '-Profile2 -m'
@@ -1638,7 +1657,7 @@ public static class WinCS2LabMemTrim {
 }
 "@ -ErrorAction SilentlyContinue
     }
-    $keep = @('cs2','steam','steamservice','faceitclient','faceitservice','ts3client_win64','Discord','audiodg','dwm','powershell','pwsh')
+    $keep = @('cs2','steam','steamservice','faceitclient','faceitservice','ts3client_win64','Discord','audiodg','dwm','powershell','pwsh','WindowsTerminal','conhost')
     $trimmed = 0
     if ('WinCS2LabMemTrim' -as [type]) {
         Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -notin $keep -and $_.Handle -ne $null } | ForEach-Object {
@@ -1686,22 +1705,22 @@ function Invoke-CleanCachesAction([object]$LogQueue = $null) {
 $script:WpfXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinCS2Lab v1.1 - Windows 11 CS2 FPS, Latency &amp; Smart NVIDIA Auto-OC"
+        Title="WinCS2Lab v1.2 - Windows 11 CS2 Optimizer &amp; Smart NVIDIA Auto-OC"
         Width="1220" Height="820" MinWidth="1040" MinHeight="700"
         WindowStartupLocation="CenterScreen"
-        Background="#0A0E17" Foreground="#F9FAFB" FontFamily="Segoe UI">
+        Background="#09090B" Foreground="#F4F4F5" FontFamily="Segoe UI">
     <Window.Resources>
         <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="#111827"/>
-            <Setter Property="BorderBrush" Value="#1F2937"/>
+            <Setter Property="Background" Value="#111114"/>
+            <Setter Property="BorderBrush" Value="#27272A"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="14"/>
         </Style>
         <Style x:Key="ActionBtn" TargetType="Button">
-            <Setter Property="Background" Value="#1F2937"/>
-            <Setter Property="Foreground" Value="#F3F4F6"/>
-            <Setter Property="BorderBrush" Value="#374151"/>
+            <Setter Property="Background" Value="#18181B"/>
+            <Setter Property="Foreground" Value="#F4F4F5"/>
+            <Setter Property="BorderBrush" Value="#3F3F46"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="14,9"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -1721,7 +1740,7 @@ $script:WpfXaml = @"
                                 <Setter TargetName="bd" Property="Opacity" Value="0.88"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="bd" Property="Opacity" Value="0.42"/>
+                                <Setter TargetName="bd" Property="Opacity" Value="0.40"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -1729,16 +1748,16 @@ $script:WpfXaml = @"
             </Setter>
         </Style>
         <Style x:Key="HeroBtn" TargetType="Button" BasedOn="{StaticResource ActionBtn}">
-            <Setter Property="Background" Value="#4F46E5"/>
+            <Setter Property="Background" Value="#6366F1"/>
             <Setter Property="BorderBrush" Value="#818CF8"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="FontSize" Value="13.5"/>
-            <Setter Property="Padding" Value="18,10"/>
+            <Setter Property="Padding" Value="20,10"/>
         </Style>
         <Style x:Key="NvidiaBtn" TargetType="Button" BasedOn="{StaticResource ActionBtn}">
-            <Setter Property="Background" Value="#065F46"/>
-            <Setter Property="BorderBrush" Value="#10B981"/>
-            <Setter Property="Foreground" Value="#ECFDF5"/>
+            <Setter Property="Background" Value="#059669"/>
+            <Setter Property="BorderBrush" Value="#34D399"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
         </Style>
     </Window.Resources>
 
@@ -1752,7 +1771,7 @@ $script:WpfXaml = @"
         </Grid.RowDefinitions>
 
         <!-- ROW 0: Header & Readiness Score -->
-        <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="16,12">
+        <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="18,14">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -1760,29 +1779,29 @@ $script:WpfXaml = @"
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="WinCS2Lab" FontSize="22" FontWeight="Bold" Foreground="#22D3EE"/>
-                        <TextBlock Text=" v1.1" FontSize="13" Foreground="#6B7280" VerticalAlignment="Bottom" Margin="4,0,12,2"/>
-                        <Border x:Name="AdminBadge" Background="#1F2937" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="AdminBadgeText" Text="CHECKING..." FontSize="11" FontWeight="Bold" Foreground="#9CA3AF"/>
+                        <TextBlock Text="WinCS2Lab" FontSize="22" FontWeight="Bold" Foreground="#F4F4F5"/>
+                        <TextBlock Text=" v1.2" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
+                        <Border x:Name="AdminBadge" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="AdminBadgeText" Text="CHECKING..." FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
                         </Border>
-                        <Border Background="#0C1B2A" BorderBrush="#1E3A5F" BorderThickness="1" CornerRadius="6" Padding="8,2" VerticalAlignment="Center">
-                            <TextBlock Text="FACEIT / VAC / VANGUARD SAFE" FontSize="10.5" FontWeight="Bold" Foreground="#38BDF8"/>
+                        <Border Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" VerticalAlignment="Center">
+                            <TextBlock Text="FACEIT | VAC | VANGUARD SAFE" FontSize="10.5" FontWeight="SemiBold" Foreground="#A1A1AA"/>
                         </Border>
                     </StackPanel>
                     <WrapPanel Margin="0,7,0,0">
-                        <TextBlock Text="OS: " Foreground="#6B7280" FontSize="12"/>
-                        <TextBlock x:Name="TxtOs" Text="Detecting..." Foreground="#E5E7EB" FontSize="12" Margin="0,0,16,0"/>
-                        <TextBlock Text="CS2: " Foreground="#6B7280" FontSize="12"/>
-                        <TextBlock x:Name="TxtCs2Path" Text="Scanning Steam libraries..." Foreground="#22D3EE" FontWeight="SemiBold" FontSize="12"/>
+                        <TextBlock Text="OS: " Foreground="#71717A" FontSize="12"/>
+                        <TextBlock x:Name="TxtOs" Text="Detecting..." Foreground="#D4D4D8" FontSize="12" Margin="0,0,16,0"/>
+                        <TextBlock Text="CS2: " Foreground="#71717A" FontSize="12"/>
+                        <TextBlock x:Name="TxtCs2Path" Text="Scanning Steam libraries..." Foreground="#818CF8" FontWeight="SemiBold" FontSize="12"/>
                     </WrapPanel>
                 </StackPanel>
 
                 <!-- Readiness Score Badge -->
-                <Border Grid.Column="1" x:Name="ScoreBox" Background="#0F172A" BorderBrush="#334155" BorderThickness="1.5"
+                <Border Grid.Column="1" x:Name="ScoreBox" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1.5"
                         CornerRadius="12" Padding="18,6" MinWidth="128" VerticalAlignment="Center">
                     <StackPanel HorizontalAlignment="Center">
-                        <TextBlock Text="CS2 READINESS" FontSize="9.5" FontWeight="Bold" Foreground="#9CA3AF" HorizontalAlignment="Center"/>
-                        <TextBlock x:Name="TxtScore" Text="--%" FontSize="28" FontWeight="ExtraBold" Foreground="#22D3EE" HorizontalAlignment="Center" Margin="0,-2,0,-2"/>
+                        <TextBlock Text="CS2 READINESS" FontSize="9.5" FontWeight="Bold" Foreground="#71717A" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="TxtScore" Text="--%" FontSize="28" FontWeight="ExtraBold" Foreground="#818CF8" HorizontalAlignment="Center" Margin="0,-2,0,-2"/>
                     </StackPanel>
                 </Border>
             </Grid>
@@ -1803,40 +1822,40 @@ $script:WpfXaml = @"
             <!-- CPU & Power Card -->
             <Border Grid.Column="0" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="CPU &amp; POWER PLAN" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF"/>
-                    <TextBlock x:Name="TxtCpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#22D3EE" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="TxtCpuMeta" Text="-- Cores / -- Threads" FontSize="11.5" Foreground="#E5E7EB"/>
-                    <TextBlock x:Name="TxtPowerMeta" Text="Plan: --" FontSize="11" Foreground="#9CA3AF" Margin="0,3,0,0"/>
+                    <TextBlock Text="CPU &amp; POWER PLAN" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="TxtCpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#F4F4F5" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtCpuMeta" Text="-- Cores / -- Threads" FontSize="11.5" Foreground="#A1A1AA"/>
+                    <TextBlock x:Name="TxtPowerMeta" Text="Plan: --" FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
                 </StackPanel>
             </Border>
 
             <!-- GPU & Smart OC Card -->
             <Border Grid.Column="2" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="GRAPHICS &amp; LIVE CLOCKS" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF"/>
-                    <TextBlock x:Name="TxtGpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#10B981" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="TxtGpuClocks" Text="Core: -- | Mem: --" FontSize="11.5" Foreground="#E5E7EB" FontFamily="Consolas"/>
-                    <TextBlock x:Name="TxtGpuTempPl" Text="Power: -- | Temp: --" FontSize="11" Foreground="#9CA3AF" Margin="0,3,0,0"/>
+                    <TextBlock Text="GRAPHICS &amp; LIVE CLOCKS" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="TxtGpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#34D399" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtGpuClocks" Text="Core: -- | Mem: --" FontSize="11.5" Foreground="#D4D4D8" FontFamily="Consolas"/>
+                    <TextBlock x:Name="TxtGpuTempPl" Text="Power: -- | Temp: --" FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
                 </StackPanel>
             </Border>
 
             <!-- RAM & Storage Card -->
             <Border Grid.Column="4" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="MEMORY &amp; STORAGE" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF"/>
-                    <TextBlock x:Name="TxtRamTotal" Text="-- GB RAM" FontSize="15" FontWeight="Bold" Foreground="#A78BFA" Margin="0,4,0,3" FontFamily="Consolas"/>
-                    <TextBlock x:Name="TxtRamFree" Text="Free: -- GB" FontSize="11.5" Foreground="#E5E7EB"/>
-                    <TextBlock x:Name="TxtStorage" Text="SSD/NVMe: Checking..." FontSize="11" Foreground="#9CA3AF" Margin="0,3,0,0"/>
+                    <TextBlock Text="MEMORY &amp; SENSORS" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="TxtRamTotal" Text="-- GB RAM" FontSize="13.5" FontWeight="Bold" Foreground="#818CF8" Margin="0,5,0,3" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtRamFree" Text="Free: -- GB" FontSize="11.5" Foreground="#A1A1AA"/>
+                    <TextBlock x:Name="TxtStorage" Text="SSD/NVMe: Checking..." FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
                 </StackPanel>
             </Border>
 
             <!-- Network & Anti-Cheat Card -->
             <Border Grid.Column="6" Style="{StaticResource Card}">
                 <StackPanel>
-                    <TextBlock Text="NETWORK &amp; ANTI-CHEAT" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF"/>
-                    <TextBlock x:Name="TxtNetSummary" Text="Detecting NIC..." FontSize="13.5" FontWeight="Bold" Foreground="#F59E0B" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="TxtTcpStatus" Text="TCP: -- | Loopback Safe: --" FontSize="11.5" Foreground="#E5E7EB"/>
-                    <TextBlock x:Name="TxtSecurity" Text="VBS/HVCI: -- | Defender: --" FontSize="11" Foreground="#9CA3AF" Margin="0,3,0,0"/>
+                    <TextBlock Text="NETWORK &amp; ANTI-CHEAT" FontSize="10" FontWeight="Bold" Foreground="#71717A"/>
+                    <TextBlock x:Name="TxtNetSummary" Text="Detecting NIC..." FontSize="13.5" FontWeight="Bold" Foreground="#F4F4F5" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtTcpStatus" Text="TCP: -- | Loopback Safe: --" FontSize="11.5" Foreground="#A1A1AA"/>
+                    <TextBlock x:Name="TxtSecurity" Text="VBS/HVCI: -- | Defender: --" FontSize="11" Foreground="#71717A" Margin="0,3,0,0"/>
                 </StackPanel>
             </Border>
         </Grid>
@@ -1859,16 +1878,16 @@ $script:WpfXaml = @"
                         <RowDefinition Height="0.95*"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="WINDOWS 11 CS2 OPTIMIZATION AUDIT (LIVE)" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF" Margin="0,0,0,8"/>
+                    <TextBlock Grid.Row="0" Text="WINDOWS 11 CS2 OPTIMIZATION AUDIT (LIVE)" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,8"/>
 
-                    <ListBox x:Name="LstChecklist" Grid.Row="1" Background="#070B12" BorderBrush="#1E293B" BorderThickness="1"
-                             Foreground="#E5E7EB" FontFamily="Consolas" FontSize="11.5" Padding="6"
+                    <ListBox x:Name="LstChecklist" Grid.Row="1" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1"
+                             Foreground="#E4E4E7" FontFamily="Consolas" FontSize="11.5" Padding="6"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
 
-                    <TextBlock Grid.Row="2" Text="LIVE EXECUTION LOG" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF" Margin="0,10,0,6"/>
+                    <TextBlock Grid.Row="2" Text="LIVE EXECUTION LOG" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,10,0,6"/>
 
-                    <TextBox x:Name="TxtLog" Grid.Row="3" Background="#070B12" BorderBrush="#1E293B" BorderThickness="1"
-                             Foreground="#CBD5E1" FontFamily="Consolas" FontSize="11.2" Padding="8"
+                    <TextBox x:Name="TxtLog" Grid.Row="3" Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1"
+                             Foreground="#A1A1AA" FontFamily="Consolas" FontSize="11.2" Padding="8"
                              IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
                 </Grid>
             </Border>
@@ -1882,7 +1901,7 @@ $script:WpfXaml = @"
                 </Grid.RowDefinitions>
 
                 <!-- Intelligent NVIDIA Auto-OC Panel -->
-                <Border Grid.Row="0" Style="{StaticResource Card}" BorderBrush="#065F46">
+                <Border Grid.Row="0" Style="{StaticResource Card}" BorderBrush="#1E3A2F">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -1891,17 +1910,17 @@ $script:WpfXaml = @"
                         </Grid.RowDefinitions>
 
                         <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                            <TextBlock Text="SMART NVIDIA 1-CLICK AUTO-OC" FontSize="11" FontWeight="Bold" Foreground="#34D399"/>
-                            <TextBlock Text="NVIDIA ONLY" FontSize="10" FontWeight="Bold" Foreground="#6EE7B7" HorizontalAlignment="Right"/>
+                            <TextBlock Text="SMART NVIDIA 1-CLICK AUTO-OC" FontSize="10.5" FontWeight="Bold" Foreground="#34D399"/>
+                            <TextBlock Text="NVIDIA ONLY" FontSize="10" FontWeight="Bold" Foreground="#71717A" HorizontalAlignment="Right"/>
                         </DockPanel>
 
                         <StackPanel Grid.Row="1" VerticalAlignment="Center">
-                            <Border Background="#070B12" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,10">
+                            <Border Background="#0A0A0D" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="11,10">
                                 <StackPanel>
-                                    <TextBlock x:Name="TxtOcMatched" Text="Matched GPU: Detecting..." FontSize="12.5" FontWeight="Bold" Foreground="#F3F4F6"/>
-                                    <TextBlock x:Name="TxtOcCurve" Text="Safe Curve: --" FontSize="12" FontWeight="SemiBold" Foreground="#34D399" FontFamily="Consolas" Margin="0,4,0,2"/>
-                                    <TextBlock x:Name="TxtOcNote" Text="Stock voltage only. Auto-installs MSI Afterburner, applies OC, closes it (0% polling) &amp; persists silently at logon." FontSize="11" Foreground="#9CA3AF" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TxtAbStatus" Text="Afterburner: Checking..." FontSize="11" Foreground="#CBD5E1" Margin="0,6,0,0"/>
+                                    <TextBlock x:Name="TxtOcMatched" Text="Matched GPU: Detecting..." FontSize="12.5" FontWeight="Bold" Foreground="#F4F4F5"/>
+                                    <TextBlock x:Name="TxtOcCurve" Text="Safe Curve: --" FontSize="12" FontWeight="SemiBold" Foreground="#34D399" FontFamily="Consolas" Margin="0,4,0,3"/>
+                                    <TextBlock x:Name="TxtOcNote" Text="Stock voltage only. Auto-installs MSI Afterburner, applies OC, closes it (0% polling) &amp; persists silently at logon." FontSize="11" Foreground="#A1A1AA" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtAbStatus" Text="Afterburner: Checking..." FontSize="11" Foreground="#71717A" Margin="0,6,0,0"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -1913,7 +1932,7 @@ $script:WpfXaml = @"
                                 <ColumnDefinition Width="1*"/>
                             </Grid.ColumnDefinitions>
                             <Button x:Name="BtnSmartOc" Grid.Column="0" Content="1-Click Auto-OC GPU" Style="{StaticResource NvidiaBtn}"/>
-                            <Button x:Name="BtnRevertOc" Grid.Column="2" Content="Stock GPU" Style="{StaticResource ActionBtn}" Foreground="#FBBF24" BorderBrush="#78350F"/>
+                            <Button x:Name="BtnRevertOc" Grid.Column="2" Content="Stock GPU" Style="{StaticResource ActionBtn}" Foreground="#FBBF24" BorderBrush="#52401E"/>
                         </Grid>
                     </Grid>
                 </Border>
@@ -1925,9 +1944,9 @@ $script:WpfXaml = @"
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="MATCH-DAY UTILITIES (RUN BEFORE QUEUEING)" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF" Margin="0,0,0,10"/>
+                        <TextBlock Grid.Row="0" Text="MATCH-DAY UTILITIES" FontSize="10" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,10"/>
                         <StackPanel Grid.Row="1" VerticalAlignment="Center">
-                            <Button x:Name="BtnSteamAffinity" Content="Launch Steam (No Core 0 Affinity)" Style="{StaticResource ActionBtn}" Background="#164E63" BorderBrush="#22D3EE" Margin="0,0,0,8"
+                            <Button x:Name="BtnSteamAffinity" Content="Launch Steam (No Core 0 Affinity)" Style="{StaticResource ActionBtn}" Background="#1E1B4B" BorderBrush="#6366F1" Margin="0,0,0,8"
                                     ToolTip="Cleanly restarts Steam without CPU 0 &amp; 1 so CS2 inherits clean non-Core-0 affinity with FACEIT AC"/>
                             <Button x:Name="BtnMatchMode" Content="CS2 Match Mode (Stop Sensors/Browsers + RAM)" Style="{StaticResource ActionBtn}" Margin="0,0,0,8"
                                     ToolTip="Closes heavy browsers &amp; hardware sensor-polling tools (HWiNFO/RTSS/Overwolf) and trims idle working sets while keeping Steam, FACEIT AC, TS3 &amp; Discord running"/>
@@ -1944,12 +1963,12 @@ $script:WpfXaml = @"
             <DockPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
                     <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2 (All FPS + Network Tweaks)" Style="{StaticResource HeroBtn}" Margin="0,0,14,0"/>
-                    <TextBlock Text="Auto-backups first • 100% Reversible • All audio &amp; anti-cheat untouched" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center"/>
+                    <TextBlock Text="Auto-backups first | 100% Reversible | Audio &amp; Anti-Cheat Untouched" Foreground="#71717A" FontSize="12" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button x:Name="BtnRescan" Content="Rescan" Style="{StaticResource ActionBtn}" Margin="0,0,8,0"/>
-                    <Button x:Name="BtnRevertAll" Content="Factory Revert All" Style="{StaticResource ActionBtn}" Foreground="#FBBF24" BorderBrush="#78350F"
+                    <Button x:Name="BtnRevertAll" Content="Factory Revert All" Style="{StaticResource ActionBtn}" Foreground="#FBBF24" BorderBrush="#52401E"
                             ToolTip="Restores every Windows, service, task, network &amp; GPU setting from baseline_backup.json"/>
                 </StackPanel>
             </DockPanel>
@@ -1957,8 +1976,8 @@ $script:WpfXaml = @"
 
         <!-- ROW 4: Footer -->
         <DockPanel Grid.Row="4">
-            <TextBlock x:Name="TxtFooter" Text="Scanning hardware &amp; Windows 11 CS2 settings..." FontSize="11.5" Foreground="#6B7280" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
-            <ProgressBar x:Name="BarBusy" Width="160" Height="6" IsIndeterminate="True" Visibility="Collapsed" HorizontalAlignment="Right" Background="#1F2937" Foreground="#22D3EE" BorderThickness="0"/>
+            <TextBlock x:Name="TxtFooter" Text="Scanning hardware &amp; Windows 11 CS2 settings..." FontSize="11.5" Foreground="#71717A" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+            <ProgressBar x:Name="BarBusy" Width="160" Height="6" IsIndeterminate="True" Visibility="Collapsed" HorizontalAlignment="Right" Background="#18181B" Foreground="#6366F1" BorderThickness="0"/>
         </DockPanel>
     </Grid>
 </Window>
@@ -2081,7 +2100,7 @@ function Start-WinCS2LabGui {
             $ctl.TxtGpuName.Foreground = $brushConv.ConvertFrom('#F59E0B')
             $ctl.TxtGpuClocks.Text = "$($s.Gpu.Vendor) GPU Detected"
             $ctl.TxtGpuTempPl.Text = "Driver: $($s.Gpu.DriverVersion)"
-            $ctl.TxtOcMatched.Text = "$($s.Gpu.Vendor) GPU — NVIDIA Auto-OC Skipped"
+            $ctl.TxtOcMatched.Text = "$($s.Gpu.Vendor) GPU - NVIDIA Auto-OC Skipped"
             $ctl.TxtOcCurve.Text = "Safe Guard Active (NVIDIA GPUs Only)"
             $ctl.TxtOcNote.Text = "AMD Radeon & Intel GPUs are automatically avoided to prevent incompatible profiles. All Windows 11 & CS2 tweaks still work 100%!"
             $ctl.TxtAbStatus.Text = "Afterburner Auto-OC disabled for non-NVIDIA GPU"
