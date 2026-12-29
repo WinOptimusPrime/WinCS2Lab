@@ -3667,7 +3667,7 @@ $script:CustomizeXaml = @"
                     <TextBlock Text="On every 8C/16T+ CPU, patches Steam shortcuts, auto-start &amp; CS2 steam:// protocol so opening Steam OR double-clicking your CS2 Desktop shortcut always disables Core 0 (CPUs 0 &amp; 1) automatically (100% reverted on Factory Revert)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptLockLink1Gbps" Content="Negotiate 1.0 Gbps Full Duplex (Lower Jitter &amp; Bufferbloat on 2.5GbE+ NICs)" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Checked by default. Caps 2.5GbE/5GbE/10GbE Ethernet links to 1.0 Gbps Full Duplex to tame bursty ISP/router queuing and cut loaded jitter even on faster plans (auto-skipped on &lt;=1G NICs; uncheck if you want multi-gig downloads; 100% restored on Factory Revert)." Style="{StaticResource OptSub}" Margin="22,0,0,2"/>
+                    <TextBlock Text="Checked by default. Caps 2.5GbE+ Ethernet links to 1.0 Gbps Full Duplex to tame bursty ISP/router queuing and reduce jitter. Disable for &gt;1 Gbps internet speeds - test your bufferbloat with this option ON vs OFF (recommended). Auto-skipped on &lt;=1G NICs; 100% restored on Factory Revert." Style="{StaticResource OptSub}" Margin="22,0,0,2"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>
