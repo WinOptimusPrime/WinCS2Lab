@@ -150,6 +150,22 @@ Windows scripts **cannot** modify BIOS settings — yet BIOS memory & CPU tuning
 
 ---
 
+## How WinCS2Lab &amp; WinJitterLab Work Together
+
+**WinCS2Lab** and **[WinJitterLab](https://winoptimusprime.github.io/WinJitterLab/)** are designed as two halves of the same CS2 optimization ecosystem — with **100% shared network parity** and **zero conflicts**:
+
+| Tool | Role | What It Does |
+| :--- | :--- | :--- |
+| **[WinCS2Lab](https://winoptimusprime.github.io/WinCS2Lab/)** *(this tool)* | **Full PC, FPS &amp; System Optimizer** | Optimizes Windows 11 (CPU/power, NVMe/USB/PCIe MSI, MPO/HAGS/VRR, Steam WebView, 30 services, 54 tasks, Penalty Software audit, Smart NVIDIA Auto-OC) **and includes 100% of WinJitterLab's network stack**. |
+| **[WinJitterLab](https://winoptimusprime.github.io/WinJitterLab/)** *(companion)* | **60Hz Live Telemetry, Bufferbloat Test &amp; Network-Only Tool** | Benchmarks live Unloaded &rarr; Download &rarr; Upload ping, jitter, packet loss &amp; 22 FACEIT/Valve server routes, detects PON fiber DBA &amp; ~1G ISP BNG bloat, and works standalone if you only want network tuning. |
+
+**Recommended 3-Step Workflow:**
+1. **Measure Baseline in WinJitterLab:** Check your unloaded ping/jitter, loaded bufferbloat, and closest FACEIT/Valve relays before changing anything.
+2. **Optimize in WinCS2Lab:** Run **1-Click Optimize** (covers OS, Steam, PCIe MSI, GPU + the full network profile) and optionally run **Smart NVIDIA Auto-OC**.
+3. **Verify in WinJitterLab:** Click **Launch WinJitterLab** right inside WinCS2Lab's Match-Day Utilities panel to compare your before/after 60Hz plots. *(Safe rollback guarantee: WinJitterLab's `Restore` only reverts network keys and never undoes WinCS2Lab's OS/GPU tweaks.)*
+
+---
+
 ## Built-In Match-Day Utilities &amp; Safety Guarantees
 
 - **Launch Steam (No Core 0 Affinity):** Dynamically excludes Core 0 (CPU 0 &amp; 1) and saves a 1-click Desktop shortcut.
