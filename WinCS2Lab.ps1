@@ -16,7 +16,7 @@
           * Mouse Zero-Acceleration (Pointer Precision OFF) & StickyKeys/FilterKeys Popup OFF
           * Display MPO ON, CS2 Fullscreen AppCompat cleanup, DirectX Flip-Model & High-Perf GPU
           * Game Mode ON, Game Bar & DVR OFF, DWM Transparency OFF, Widgets/Bing/Copilot OFF
-          * Safe optional Windows 11 bloatware & Recall cleanup (keeps Store, Xbox, OneDrive, Outlook safe)
+          * Safe Windows 11 bloatware & Recall cleanup (keeps Store, Xbox, OneDrive, Outlook safe)
           * RAM & Kernel (DisablePagingExecutive, MMAgent/MemoryCompression, EnablePrefetcher=0, LongPaths)
           * GlobalTimerResolutionRequests=1, PowerThrottlingOff=1, MMCSS Games priority, HD Audio MSI Mode
           * Prevent background Device Metadata polling & silent BitLocker auto-encryption
@@ -29,7 +29,7 @@
       - 1-Click Intelligent NVIDIA GPU Auto-Overclock (strictly NVIDIA; skips AMD/Intel GPUs):
           * Auto-matches safe stock-voltage CS2 OC curve for 30+ RTX 50 / 40 / 30 / 20 / GTX 16 & Laptop GPUs
           * Auto-installs MSI Afterburner silently via winget if missing (0% background polling after apply)
-          * Dynamically builds exact PCI profile .cfg, applies Profile1, closes Afterburner, optional logon task
+          * Dynamically builds exact PCI profile .cfg, applies Profile1, closes Afterburner, persists at logon
       - Built-in Match-Day Utilities: Launch Steam No-Core-0 (+ Desktop shortcut), CS2 Match Mode, Clean Caches
       - Automatic System Restore Point + JSON baseline backup + 1-Click Full Factory Revert
 
@@ -863,9 +863,6 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
 
 function Invoke-FullCs2OptimizeAction {
     param(
-        [bool]$IncludeNetwork = $true,
-        [bool]$SetCloudflareDns = $true,
-        [bool]$DebloatSafeApps = $true,
         [object]$LogQueue = $null
     )
     if (-not (Test-IsAdmin)) {
@@ -1003,32 +1000,30 @@ function Invoke-FullCs2OptimizeAction {
     Get-ScheduledTask -TaskPath '\GoogleUser\GoogleUpdater\' -ErrorAction SilentlyContinue | ForEach-Object {
         Disable-ScheduledTask -TaskPath $_.TaskPath -TaskName $_.TaskName -ErrorAction SilentlyContinue | Out-Null
     }
-    if ($DebloatSafeApps) {
-        # Strictly non-essential consumer bloat only (NEVER touches Store, Xbox, OneDrive, Outlook, Snipping Tool, Photos, or Hello)
-        $safeBloat = @(
-            'Microsoft.BingSearch','Microsoft.BingNews','Microsoft.BingWeather','Microsoft.Copilot',
-            'Microsoft.Windows.Ai.Copilot.Provider','Microsoft.Edge.GameAssist','Microsoft.WindowsFeedbackHub',
-            'Microsoft.GetHelp','Microsoft.Getstarted','Clipchamp.Clipchamp','Microsoft.MicrosoftSolitaireCollection',
-            'Microsoft.People','Microsoft.MixedReality.Portal','Microsoft.Microsoft3DViewer','Microsoft.WindowsMaps','Microsoft.SkypeApp'
-        )
-        $removedApps = 0
-        foreach ($pkg in $safeBloat) {
-            $apx = Get-AppxPackage -Name $pkg -ErrorAction SilentlyContinue
-            if ($apx) {
-                $apx | Remove-AppxPackage -ErrorAction SilentlyContinue
-                $removedApps++
-            }
-            $prov = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq $pkg }
-            if ($prov) {
-                $prov | Remove-AppxProvisionedPackage -AllUsers -Online -ErrorAction SilentlyContinue | Out-Null
-            }
+    # Safe debloat: strictly non-essential consumer bloat only (NEVER touches Store, Xbox, OneDrive, Outlook, Snipping Tool, Photos, or Hello)
+    $safeBloat = @(
+        'Microsoft.BingSearch','Microsoft.BingNews','Microsoft.BingWeather','Microsoft.Copilot',
+        'Microsoft.Windows.Ai.Copilot.Provider','Microsoft.Edge.GameAssist','Microsoft.WindowsFeedbackHub',
+        'Microsoft.GetHelp','Microsoft.Getstarted','Clipchamp.Clipchamp','Microsoft.MicrosoftSolitaireCollection',
+        'Microsoft.People','Microsoft.MixedReality.Portal','Microsoft.Microsoft3DViewer','Microsoft.WindowsMaps','Microsoft.SkypeApp'
+    )
+    $removedApps = 0
+    foreach ($pkg in $safeBloat) {
+        $apx = Get-AppxPackage -Name $pkg -ErrorAction SilentlyContinue
+        if ($apx) {
+            $apx | Remove-AppxPackage -ErrorAction SilentlyContinue
+            $removedApps++
         }
-        $recall = Get-WindowsOptionalFeature -Online -FeatureName 'Recall' -ErrorAction SilentlyContinue
-        if ($recall -and $recall.State -notin @('Disabled','DisabledWithPayloadRemoved')) {
-            Disable-WindowsOptionalFeature -Online -FeatureName 'Recall' -NoRestart -ErrorAction SilentlyContinue | Out-Null
+        $prov = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq $pkg }
+        if ($prov) {
+            $prov | Remove-AppxProvisionedPackage -AllUsers -Online -ErrorAction SilentlyContinue | Out-Null
         }
-        Write-AppLog "[OK] Safe debloat cleaned $removedApps non-essential bloat apps & ensured Windows Recall is off." $LogQueue
     }
+    $recall = Get-WindowsOptionalFeature -Online -FeatureName 'Recall' -ErrorAction SilentlyContinue
+    if ($recall -and $recall.State -notin @('Disabled','DisabledWithPayloadRemoved')) {
+        Disable-WindowsOptionalFeature -Online -FeatureName 'Recall' -NoRestart -ErrorAction SilentlyContinue | Out-Null
+    }
+    Write-AppLog "[OK] Safe debloat cleaned $removedApps non-essential bloat apps & ensured Windows Recall is off." $LogQueue
     Write-AppLog "[OK] MPO ON, Flip-Model ON, Mouse Accel OFF, StickyKeys OFF, Widgets/Bing/Copilot/Transparency OFF." $LogQueue
 
     # 3. RAM, Kernel, Timer, MMCSS, HD Audio MSI & Defender Exclusions
@@ -1133,113 +1128,109 @@ function Invoke-FullCs2OptimizeAction {
     }
     $bJson | ConvertTo-Json -Depth 6 | Set-Content -Path $bakPath -Encoding UTF8
 
-    # 6. Low-Jitter Ethernet + OS UDP/AFD + Safe Windows 11 BBRv2
-    if ($IncludeNetwork) {
-        Write-AppLog "--- [6/6] Low-Jitter Ethernet, UDP URO/USO & Safe BBRv2 ---" $LogQueue
-        netsh int udp set global uro=disabled 2>$null | Out-Null
-        netsh int udp set global uso=disabled 2>$null | Out-Null
-        netsh int tcp set global rsc=disabled 2>$null | Out-Null
-        netsh int teredo set state disabled 2>$null | Out-Null
-        netsh int isatap set state disabled 2>$null | Out-Null
-        netsh int 6to4 set state disabled 2>$null | Out-Null
+    # 6. Low-Jitter Ethernet + OS UDP/AFD + Safe Windows 11 BBRv2 + Cloudflare DNS
+    Write-AppLog "--- [6/6] Low-Jitter Ethernet, UDP URO/USO, Cloudflare DNS & Safe BBRv2 ---" $LogQueue
+    netsh int udp set global uro=disabled 2>$null | Out-Null
+    netsh int udp set global uso=disabled 2>$null | Out-Null
+    netsh int tcp set global rsc=disabled 2>$null | Out-Null
+    netsh int teredo set state disabled 2>$null | Out-Null
+    netsh int isatap set state disabled 2>$null | Out-Null
+    netsh int 6to4 set state disabled 2>$null | Out-Null
 
-        $afdPath = 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters'
-        if (-not (Test-Path $afdPath)) { New-Item -Path $afdPath -Force | Out-Null }
-        Set-ItemProperty -Path $afdPath -Name 'FastSendDatagramThreshold' -Value 1500 -Type DWord -Force -ErrorAction SilentlyContinue
-        Set-ItemProperty -Path $afdPath -Name 'FastCopyReceiveThreshold'  -Value 1500 -Type DWord -Force -ErrorAction SilentlyContinue
+    $afdPath = 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters'
+    if (-not (Test-Path $afdPath)) { New-Item -Path $afdPath -Force | Out-Null }
+    Set-ItemProperty -Path $afdPath -Name 'FastSendDatagramThreshold' -Value 1500 -Type DWord -Force -ErrorAction SilentlyContinue
+    Set-ItemProperty -Path $afdPath -Name 'FastCopyReceiveThreshold'  -Value 1500 -Type DWord -Force -ErrorAction SilentlyContinue
 
-        $nic = $snap.Nic
-        if ($nic) {
-            $desired = [ordered]@{
-                '*InterruptModeration'   = 0; '*FlowControl'           = 0
-                'EnableGreenEthernet'    = 0; 'GigaLite'               = 0
-                '*EEE'                   = 0; 'AdvancedEEE'            = 0
-                'PowerSavingMode'        = 0; '*LsoV2IPv4'             = 0
-                '*LsoV2IPv6'             = 0; '*RscIPv4'               = 0
-                '*RscIPv6'               = 0; '*IPChecksumOffloadIPv4' = 3
-                '*TCPChecksumOffloadIPv4'= 3; '*UDPChecksumOffloadIPv4'= 3
-                '*TCPChecksumOffloadIPv6'= 3; '*UDPChecksumOffloadIPv6'= 3
-            }
-            $existing = Get-NetAdapterAdvancedProperty -Name $nic.Name -ErrorAction SilentlyContinue
-            $nicChanged = 0
-            foreach ($kw in $desired.Keys) {
-                $m = $existing | Where-Object { $_.RegistryKeyword -eq $kw }
-                if ($m -and (($m.RegistryValue -join ',') -ne [string]$desired[$kw])) {
-                    Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $kw -RegistryValue $desired[$kw] -NoRestart -ErrorAction SilentlyContinue
-                    $nicChanged++
-                }
-            }
-            # Optimal TX Ring Buffer = 512 (best measured low-jitter upload with BBRv2 + pacing=always)
-            $txProp = $existing | Where-Object { $_.RegistryKeyword -eq '*TransmitBuffers' }
-            if ($txProp -and $txProp.NumericParameterMinValue -le 512 -and $txProp.NumericParameterMaxValue -ge 512 -and (($txProp.RegistryValue -join ',') -ne '512')) {
-                Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword '*TransmitBuffers' -RegistryValue 512 -NoRestart -ErrorAction SilentlyContinue
+    $nic = $snap.Nic
+    if ($nic) {
+        $desired = [ordered]@{
+            '*InterruptModeration'   = 0; '*FlowControl'           = 0
+            'EnableGreenEthernet'    = 0; 'GigaLite'               = 0
+            '*EEE'                   = 0; 'AdvancedEEE'            = 0
+            'PowerSavingMode'        = 0; '*LsoV2IPv4'             = 0
+            '*LsoV2IPv6'             = 0; '*RscIPv4'               = 0
+            '*RscIPv6'               = 0; '*IPChecksumOffloadIPv4' = 3
+            '*TCPChecksumOffloadIPv4'= 3; '*UDPChecksumOffloadIPv4'= 3
+            '*TCPChecksumOffloadIPv6'= 3; '*UDPChecksumOffloadIPv6'= 3
+        }
+        $existing = Get-NetAdapterAdvancedProperty -Name $nic.Name -ErrorAction SilentlyContinue
+        $nicChanged = 0
+        foreach ($kw in $desired.Keys) {
+            $m = $existing | Where-Object { $_.RegistryKeyword -eq $kw }
+            if ($m -and (($m.RegistryValue -join ',') -ne [string]$desired[$kw])) {
+                Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $kw -RegistryValue $desired[$kw] -NoRestart -ErrorAction SilentlyContinue
                 $nicChanged++
             }
-            foreach ($comp in @('ms_lldp', 'ms_lltdio', 'ms_rspndr', 'ms_pacer')) {
-                $b = Get-NetAdapterBinding -Name $nic.Name -ComponentID $comp -ErrorAction SilentlyContinue
-                if ($b -and $b.Enabled) {
-                    Disable-NetAdapterBinding -Name $nic.Name -ComponentID $comp -ErrorAction SilentlyContinue | Out-Null
-                    $nicChanged++
-                }
+        }
+        # Optimal TX Ring Buffer = 512 (best measured low-jitter upload with BBRv2 + pacing=always)
+        $txProp = $existing | Where-Object { $_.RegistryKeyword -eq '*TransmitBuffers' }
+        if ($txProp -and $txProp.NumericParameterMinValue -le 512 -and $txProp.NumericParameterMaxValue -ge 512 -and (($txProp.RegistryValue -join ',') -ne '512')) {
+            Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword '*TransmitBuffers' -RegistryValue 512 -NoRestart -ErrorAction SilentlyContinue
+            $nicChanged++
+        }
+        foreach ($comp in @('ms_lldp', 'ms_lltdio', 'ms_rspndr', 'ms_pacer')) {
+            $b = Get-NetAdapterBinding -Name $nic.Name -ComponentID $comp -ErrorAction SilentlyContinue
+            if ($b -and $b.Enabled) {
+                Disable-NetAdapterBinding -Name $nic.Name -ComponentID $comp -ErrorAction SilentlyContinue | Out-Null
+                $nicChanged++
             }
-            # Dynamic NIC Class Key (PowerDownPll=0, PnPCapabilities=24) + Interface GUID TcpAckFrequency/TCPNoDelay/NetBIOS
-            if ($nic.InterfaceGuid) {
-                $nicClassBase = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}'
-                Get-ChildItem $nicClassBase -ErrorAction SilentlyContinue | ForEach-Object {
-                    $gp = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
-                    if ($gp.NetCfgInstanceId -ieq $nic.InterfaceGuid) {
-                        Set-ItemProperty -Path $_.PSPath -Name 'PnPCapabilities' -Value 24 -Type DWord -Force -ErrorAction SilentlyContinue
-                        if ($null -ne $gp.PowerDownPll) {
-                            Set-ItemProperty -Path $_.PSPath -Name 'PowerDownPll' -Value '0' -Force -ErrorAction SilentlyContinue
-                        }
+        }
+        # Dynamic NIC Class Key (PowerDownPll=0, PnPCapabilities=24) + Interface GUID TcpAckFrequency/TCPNoDelay/NetBIOS
+        if ($nic.InterfaceGuid) {
+            $nicClassBase = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}'
+            Get-ChildItem $nicClassBase -ErrorAction SilentlyContinue | ForEach-Object {
+                $gp = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+                if ($gp.NetCfgInstanceId -ieq $nic.InterfaceGuid) {
+                    Set-ItemProperty -Path $_.PSPath -Name 'PnPCapabilities' -Value 24 -Type DWord -Force -ErrorAction SilentlyContinue
+                    if ($null -ne $gp.PowerDownPll) {
+                        Set-ItemProperty -Path $_.PSPath -Name 'PowerDownPll' -Value '0' -Force -ErrorAction SilentlyContinue
                     }
                 }
-                $tcpIf = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($nic.InterfaceGuid)"
-                if (Test-Path $tcpIf) {
-                    Set-ItemProperty -Path $tcpIf -Name 'TcpAckFrequency' -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
-                    Set-ItemProperty -Path $tcpIf -Name 'TCPNoDelay'      -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
-                }
-                $nbIf = "HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces\Tcpip_$($nic.InterfaceGuid)"
-                if (Test-Path $nbIf) {
-                    Set-ItemProperty -Path $nbIf -Name 'NetbiosOptions' -Value 2 -Type DWord -Force -ErrorAction SilentlyContinue
-                }
             }
-            if ($SetCloudflareDns) {
-                Set-DnsClientServerAddress -InterfaceAlias $nic.Name -ServerAddresses ('1.1.1.1', '1.0.0.1', '2606:4700:4700::1111', '2606:4700:4700::1001') -ErrorAction SilentlyContinue
+            $tcpIf = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($nic.InterfaceGuid)"
+            if (Test-Path $tcpIf) {
+                Set-ItemProperty -Path $tcpIf -Name 'TcpAckFrequency' -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
+                Set-ItemProperty -Path $tcpIf -Name 'TCPNoDelay'      -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
             }
-            if ($nicChanged -gt 0) {
-                Restart-NetAdapter -Name $nic.Name -ErrorAction SilentlyContinue
-                $null = Wait-NicUp -NicName $nic.Name
+            $nbIf = "HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces\Tcpip_$($nic.InterfaceGuid)"
+            if (Test-Path $nbIf) {
+                Set-ItemProperty -Path $nbIf -Name 'NetbiosOptions' -Value 2 -Type DWord -Force -ErrorAction SilentlyContinue
             }
-            Write-AppLog "[OK] Tuned Ethernet NIC '$($nic.Name)' ($nicChanged properties/bindings updated)." $LogQueue
-        } else {
-            Write-AppLog "[INFO] No wired Ethernet NIC active — skipped Ethernet hardware properties." $LogQueue
         }
+        Set-DnsClientServerAddress -InterfaceAlias $nic.Name -ServerAddresses ('1.1.1.1', '1.0.0.1', '2606:4700:4700::1111', '2606:4700:4700::1001') -ErrorAction SilentlyContinue
+        if ($nicChanged -gt 0) {
+            Restart-NetAdapter -Name $nic.Name -ErrorAction SilentlyContinue
+            $null = Wait-NicUp -NicName $nic.Name
+        }
+        Write-AppLog "[OK] Tuned Ethernet NIC '$($nic.Name)' ($nicChanged properties/bindings updated) + Cloudflare DNS set." $LogQueue
+    } else {
+        Write-AppLog "[INFO] No wired Ethernet NIC active — skipped Ethernet hardware properties." $LogQueue
+    }
 
-        # Safe BBRv2 + Kernel Pacing=always with IPv4/IPv6 loopbacklargemtu=disable FIRST + 6 live stress tests + auto-rollback
-        netsh int ipv4 set global loopbacklargemtu=disable 2>$null | Out-Null
-        netsh int ipv6 set global loopbacklargemtu=disable 2>$null | Out-Null
-        netsh int tcp set global autotuninglevel=normal 2>$null | Out-Null
-        netsh int tcp set global ecncapability=disabled 2>$null | Out-Null
-        netsh int tcp set global pacingprofile=always 2>$null | Out-Null
-        netsh int tcp set supplemental Template=Internet CongestionProvider=bbr2 2>$null | Out-Null
-        netsh int tcp set supplemental Template=InternetCustom CongestionProvider=bbr2 2>$null | Out-Null
+    # Safe BBRv2 + Kernel Pacing=always with IPv4/IPv6 loopbacklargemtu=disable FIRST + 6 live stress tests + auto-rollback
+    netsh int ipv4 set global loopbacklargemtu=disable 2>$null | Out-Null
+    netsh int ipv6 set global loopbacklargemtu=disable 2>$null | Out-Null
+    netsh int tcp set global autotuninglevel=normal 2>$null | Out-Null
+    netsh int tcp set global ecncapability=disabled 2>$null | Out-Null
+    netsh int tcp set global pacingprofile=always 2>$null | Out-Null
+    netsh int tcp set supplemental Template=Internet CongestionProvider=bbr2 2>$null | Out-Null
+    netsh int tcp set supplemental Template=InternetCustom CongestionProvider=bbr2 2>$null | Out-Null
 
-        $lbPass = $true
-        foreach ($addr in @([System.Net.IPAddress]::Loopback, [System.Net.IPAddress]::IPv6Loopback)) {
-            foreach ($sz in @(4096, 65536, 262144)) {
-                if (-not (Test-LoopbackTcp -Addr $addr -SizeBytes $sz)) { $lbPass = $false }
-            }
+    $lbPass = $true
+    foreach ($addr in @([System.Net.IPAddress]::Loopback, [System.Net.IPAddress]::IPv6Loopback)) {
+        foreach ($sz in @(4096, 65536, 262144)) {
+            if (-not (Test-LoopbackTcp -Addr $addr -SizeBytes $sz)) { $lbPass = $false }
         }
-        if (-not $lbPass) {
-            netsh int tcp set supplemental Template=Internet CongestionProvider=cubic 2>$null | Out-Null
-            netsh int tcp set supplemental Template=InternetCustom CongestionProvider=cubic 2>$null | Out-Null
-            netsh int ipv4 set global loopbacklargemtu=enable 2>$null | Out-Null
-            netsh int ipv6 set global loopbacklargemtu=enable 2>$null | Out-Null
-            Write-AppLog "[AUTO-ROLLBACK] Loopback test failed under BBR2 — safely reverted TCP to CUBIC." $LogQueue
-        } else {
-            Write-AppLog "[OK] Safe BBRv2 + Kernel Pacing=always active — all 6 IPv4/IPv6 loopback tests PASSED (Steam/localhost protected)." $LogQueue
-        }
+    }
+    if (-not $lbPass) {
+        netsh int tcp set supplemental Template=Internet CongestionProvider=cubic 2>$null | Out-Null
+        netsh int tcp set supplemental Template=InternetCustom CongestionProvider=cubic 2>$null | Out-Null
+        netsh int ipv4 set global loopbacklargemtu=enable 2>$null | Out-Null
+        netsh int ipv6 set global loopbacklargemtu=enable 2>$null | Out-Null
+        Write-AppLog "[AUTO-ROLLBACK] Loopback test failed under BBR2 — safely reverted TCP to CUBIC." $LogQueue
+    } else {
+        Write-AppLog "[OK] Safe BBRv2 + Kernel Pacing=always active — all 6 IPv4/IPv6 loopback tests PASSED (Steam/localhost protected)." $LogQueue
     }
 
     # Drop 1-click Desktop Steam No-Core-0 Launcher automatically (when Steam found & >= 8 threads)
@@ -1905,15 +1896,14 @@ $script:WpfXaml = @"
                         </DockPanel>
 
                         <StackPanel Grid.Row="1" VerticalAlignment="Center">
-                            <Border Background="#070B12" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                            <Border Background="#070B12" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,10">
                                 <StackPanel>
                                     <TextBlock x:Name="TxtOcMatched" Text="Matched GPU: Detecting..." FontSize="12.5" FontWeight="Bold" Foreground="#F3F4F6"/>
                                     <TextBlock x:Name="TxtOcCurve" Text="Safe Curve: --" FontSize="12" FontWeight="SemiBold" Foreground="#34D399" FontFamily="Consolas" Margin="0,4,0,2"/>
-                                    <TextBlock x:Name="TxtOcNote" Text="Stock voltage only. Auto-installs MSI Afterburner, applies OC, and closes it (0% polling)." FontSize="11" Foreground="#9CA3AF" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="TxtAbStatus" Text="Afterburner: Checking..." FontSize="11" Foreground="#CBD5E1" Margin="0,5,0,0"/>
+                                    <TextBlock x:Name="TxtOcNote" Text="Stock voltage only. Auto-installs MSI Afterburner, applies OC, closes it (0% polling) &amp; persists silently at logon." FontSize="11" Foreground="#9CA3AF" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtAbStatus" Text="Afterburner: Checking..." FontSize="11" Foreground="#CBD5E1" Margin="0,6,0,0"/>
                                 </StackPanel>
                             </Border>
-                            <CheckBox x:Name="ChkPersistOc" Content="Persist OC silently at Windows Logon (0% background app)" IsChecked="True" Foreground="#CBD5E1" FontSize="11.5" Margin="2,0,0,6"/>
                         </StackPanel>
 
                         <Grid Grid.Row="2">
@@ -1953,14 +1943,8 @@ $script:WpfXaml = @"
         <Border Grid.Row="3" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2" Style="{StaticResource HeroBtn}" Margin="0,0,14,0"/>
-                    <StackPanel VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal">
-                            <CheckBox x:Name="ChkIncludeNet" Content="Low-Jitter NIC + Safe BBRv2" IsChecked="True" Foreground="#CBD5E1" FontSize="11.5" Margin="0,0,12,0"/>
-                            <CheckBox x:Name="ChkCloudflareDns" Content="Cloudflare DNS (1.1.1.1)" IsChecked="True" Foreground="#CBD5E1" FontSize="11.5"/>
-                        </StackPanel>
-                        <CheckBox x:Name="ChkDebloatApps" Content="Remove safe Win11 bloatware (Copilot, Bing, Widgets, GameAssist, Recall — keeps Store/Xbox/OneDrive)" IsChecked="True" Foreground="#9CA3AF" FontSize="11" Margin="0,4,0,0"/>
-                    </StackPanel>
+                    <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2 (All FPS + Network Tweaks)" Style="{StaticResource HeroBtn}" Margin="0,0,14,0"/>
+                    <TextBlock Text="Auto-backups first • 100% Reversible • All audio &amp; anti-cheat untouched" Foreground="#9CA3AF" FontSize="12" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -1997,9 +1981,9 @@ function Start-WinCS2LabGui {
         'AdminBadge','AdminBadgeText','TxtOs','TxtCs2Path','ScoreBox','TxtScore',
         'TxtCpuName','TxtCpuMeta','TxtPowerMeta','TxtGpuName','TxtGpuClocks','TxtGpuTempPl',
         'TxtRamTotal','TxtRamFree','TxtStorage','TxtNetSummary','TxtTcpStatus','TxtSecurity',
-        'LstChecklist','TxtLog','TxtOcMatched','TxtOcCurve','TxtOcNote','TxtAbStatus','ChkPersistOc',
+        'LstChecklist','TxtLog','TxtOcMatched','TxtOcCurve','TxtOcNote','TxtAbStatus',
         'BtnSmartOc','BtnRevertOc','BtnSteamAffinity','BtnMatchMode','BtnCleanCaches',
-        'BtnOptimizeAll','ChkIncludeNet','ChkCloudflareDns','ChkDebloatApps','BtnRescan','BtnRevertAll',
+        'BtnOptimizeAll','BtnRescan','BtnRevertAll',
         'TxtFooter','BarBusy'
     )) {
         $ctl[$name] = $win.FindName($name)
@@ -2140,27 +2124,23 @@ function Start-WinCS2LabGui {
     $ctl.BtnRescan.Add_Click({ & $triggerScan })
 
     $ctl.BtnOptimizeAll.Add_Click({
-        $incNet  = [bool]$ctl.ChkIncludeNet.IsChecked
-        $cfDns   = [bool]$ctl.ChkCloudflareDns.IsChecked
-        $debloat = [bool]$ctl.ChkDebloatApps.IsChecked
-        & $runInBackground 'Applying 1-Click Full Windows 11 CS2 Optimizations...' {
-            param($st, $incNet, $cfDns, $debloat)
-            $res = Invoke-FullCs2OptimizeAction -IncludeNetwork $incNet -SetCloudflareDns $cfDns -DebloatSafeApps $debloat -LogQueue $st.LogQueue
+        & $runInBackground 'Applying 1-Click Full Windows 11 CS2 + Network Optimizations...' {
+            param($st)
+            $res = Invoke-FullCs2OptimizeAction -LogQueue $st.LogQueue
             $st.Snapshot = Get-SystemAuditSnapshot
             $st.SnapDirty = $true
             $st.StatusMsg = $res
-        } @($state, $incNet, $cfDns, $debloat)
+        } @($state)
     })
 
     $ctl.BtnSmartOc.Add_Click({
-        $persist = [bool]$ctl.ChkPersistOc.IsChecked
         & $runInBackground 'Running Intelligent NVIDIA Auto-OC (installing Afterburner if missing)...' {
-            param($st, $persist)
-            $res = Invoke-SmartNvidiaOverclockAction -PersistAtLogon $persist -LogQueue $st.LogQueue
+            param($st)
+            $res = Invoke-SmartNvidiaOverclockAction -PersistAtLogon $true -LogQueue $st.LogQueue
             $st.Snapshot = Get-SystemAuditSnapshot
             $st.SnapDirty = $true
             $st.StatusMsg = $res
-        } @($state, $persist)
+        } @($state)
     })
 
     $ctl.BtnRevertOc.Add_Click({
