@@ -721,7 +721,7 @@ function Get-SystemAuditSnapshot {
         }
     }
     $pciMsiOk = ($pciMsiTotal -eq 0 -or $pciMsiOn -eq $pciMsiTotal)
-    $cs2Vid = Get-Cs2VideoAdvisory -SteamDir $cs2.SteamDir
+    $cs2Vid = Get-Cs2VideoAdvisory -SteamDir $cs2.SteamDir -CpuName $cpuName -IsNvidia $gpu.IsNvidia
 
     # Read-only monitor refresh rate check (flags if Windows Display Settings got reset to 60 Hz on a high-Hz monitor)
     $hzMax = 0
@@ -913,7 +913,7 @@ function Resolve-NicEnumValue($Prop, [string]$DisplayPattern, [string]$FallbackR
     return $FallbackRegVal
 }
 
-function Get-Cs2VideoAdvisory([string]$SteamDir) {
+function Get-Cs2VideoAdvisory([string]$SteamDir, [string]$CpuName = '', [bool]$IsNvidia = $false) {
     # Strictly read-only inspection of cs2_video.txt (never modifies user's in-game CS2 config)
     if (-not $SteamDir) { return [PSCustomObject]@{ Found = $false; Ok = $true; Detail = 'Not detected' } }
     $ud = Join-Path $SteamDir 'userdata'
@@ -924,16 +924,41 @@ function Get-Cs2VideoAdvisory([string]$SteamDir) {
     try {
         $raw = Get-Content -Path $vidFile.FullName -Raw -ErrorAction Stop
         $issues = @()
+        $notes  = @()
         if ($raw -match '"setting\.videocfg_ao_detail"\s+"([1-9]\d*)"') {
             $issues += 'Ambient Occlusion ON (set Disabled in CS2 Video for +15-35 1% Low FPS)'
         }
         if ($raw -match '"setting\.videocfg_hdr_detail"\s+"-1"') {
             $issues += 'HDR=Quality (set Performance in CS2 Video for higher 1% Lows)'
         }
-        if ($issues.Count -eq 0) {
-            return [PSCustomObject]@{ Found = $true; Ok = $true; Detail = 'Clean (Ambient Occlusion OFF & HDR Performance - read-only check)' }
+        if ($IsNvidia) {
+            $resW = if ($raw -match '"setting\.defaultres"\s+"(\d+)"') { [int]$Matches[1] } else { 0 }
+            $resH = if ($raw -match '"setting\.defaultresheight"\s+"(\d+)"') { [int]$Matches[1] } else { 0 }
+            $isProRes  = ($resW -eq 1280 -and $resH -eq 960)
+            $is9800Plus = ($CpuName -match '9[89]\d{2}X3D|1\d{4}X3D')
+            $hasLowLat = ($raw -match '"setting\.r_low_latency"\s+"(\d+)"')
+            $lowLatVal = if ($hasLowLat) { [int]$Matches[1] } else { -1 }
+
+            if ($is9800Plus -and $isProRes) {
+                if ($lowLatVal -eq 0) {
+                    $notes += 'Reflex OFF / -noreflex (preferred by top pros on 9800X3D+ @ 1280x960 for max 1% lows)'
+                } elseif ($lowLatVal -gt 0) {
+                    $notes += 'Reflex ON (Pro tip: -noreflex + Reflex OFF is preferred by top pros on 9800X3D+ @ 1280x960)'
+                }
+            } else {
+                if ($lowLatVal -eq 0) {
+                    $issues += 'NVIDIA Reflex OFF (keep Reflex Enabled by default; -noreflex is only recommended on 9800X3D+ @ 1280x960)'
+                } elseif ($lowLatVal -gt 0) {
+                    $notes += 'NVIDIA Reflex Enabled (recommended default)'
+                }
+            }
         }
-        return [PSCustomObject]@{ Found = $true; Ok = $false; Detail = ($issues -join ' | ') }
+        if ($issues.Count -eq 0) {
+            $extra = if ($notes.Count -gt 0) { ' | ' + ($notes -join ' | ') } else { '' }
+            return [PSCustomObject]@{ Found = $true; Ok = $true; Detail = "Clean (AO OFF, HDR Perf$extra - read-only)" }
+        }
+        $allMsg = $issues + $notes
+        return [PSCustomObject]@{ Found = $true; Ok = $false; Detail = ($allMsg -join ' | ') }
     } catch {
         return [PSCustomObject]@{ Found = $false; Ok = $true; Detail = 'Unreadable' }
     }
