@@ -124,6 +124,26 @@ Built strictly for **modern NVIDIA GPUs** (automatically detects and skips AMD R
 
 ---
 
+## Minimalistic BIOS Checklist (What Windows Tools Cannot Do)
+
+Windows scripts **cannot** modify BIOS settings — yet BIOS memory & CPU tuning is one of the **biggest real levers for CS2 1% low FPS** (often worth **+10% to +25% P1 FPS** on CPU-bound systems, far more than any Windows registry tweak).
+
+1. **Update BIOS & Chipset Drivers:** Flash the latest stable motherboard BIOS (newer AGESA / Intel microcode reduces memory latency and fixes scheduling bugs).
+2. **Enable EXPO (AMD) or XMP (Intel):** Never run DDR4/DDR5 at stock JEDEC (`4800 MT/s` / `2133 MT/s`) — WinCS2Lab's Live Audit automatically warns you if EXPO/XMP is off.
+3. **Enable Resizable BAR (`ReBAR`) & `Above 4G Decoding`:** Free GPU/VRAM efficiency on modern NVIDIA/AMD/Intel cards.
+4. **AMD Ryzen — Enable PBO + Conservative Curve Optimizer:**
+   - Enable **Precision Boost Overdrive (PBO)** and apply a conservative negative **Curve Optimizer** offset (start at `-10` to `-15`, test stability with **OCCT** or **CoreCycler**, and verify clocks in HWiNFO so you don't cause clock-stretching).
+5. **Tighten RAM Secondary / Tertiary Timings (Biggest Untapped CS2 P1 Lever):**
+   - Stock EXPO/XMP profiles leave secondary timings (`tREFI`, `tRFC`, `tRRDS/L`, `tFAW`, `tWR`) very loose. Tightening them on Hynix DDR5 or B-die/Rev-E DDR4 cuts memory latency dramatically — always stability-test afterward (e.g., **TestMem5 / OCCT / Karhu**).
+
+### Recommended Community Guides & Videos
+- **DDR5 Hynix Easy Timings (Video):** [Actually Hardcore Overclocking (Buildzoid) — Easy Memory Timings for Hynix DDR5 with Ryzen](https://www.youtube.com/watch?v=dlYxmRcdLVw)
+- **DDR4 Complete OC Bible (Written):** [integralfx / MemTestHelper — DDR4 OC Guide (GitHub)](https://github.com/integralfx/MemTestHelper/blob/oc-guide/DDR4%20OC%20Guide.md)
+- **AMD PBO2 & Curve Optimizer (Video):** [Optimum — Fixing Ryzen 7000: PBO2 & Curve Optimizer Tune](https://www.youtube.com/watch?v=FaOYYHNGlLs)
+- **Deep Technical Ryzen X3D Tuning (Written):** [SkatterBencher #82 — Ryzen 7 9800X3D (PBO, Curve Optimizer & Curve Shaper)](https://skatterbencher.com/2024/11/06/skatterbencher-82-ryzen-7-9800x3d-overclocked-to-5750-mhz/) · [SkatterBencher #60 — Ryzen 7 7800X3D Guide](https://skatterbencher.com/2023/04/05/skatterbencher-60-amd-ryzen-7-7800x3d-overclocked-to-5400-mhz/)
+
+---
+
 ## Built-In Match-Day Utilities &amp; Safety Guarantees
 
 - **Launch Steam (No Core 0 Affinity):** Dynamically excludes Core 0 (CPU 0 &amp; 1) and saves a 1-click Desktop shortcut.
