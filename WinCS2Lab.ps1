@@ -3347,7 +3347,7 @@ $script:CustomizeXaml = @"
                     <TextBlock Text="Keeps MPO ON, enables HAGS, removes DISABLEDXMAXIMIZEDWINDOWEDMODE, merges Flip-Model + VRR without overwriting AutoHDR, sets CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptCs2VideoOptimal" Content="Optimal CS2 Video Settings, High CPU Priority &amp; Reflex (Backed Up)" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Sets FACEIT-safe High CPU Priority (IFEO CpuPriorityClass=3 + -high), MSAA&lt;=2x, AO/VSync/FSR=OFF, HDR=Performance, Dynamic Shadows=All, Low Texture/Particles/Shaders &amp; Bilinear (resolution untouched). On 8C/16T+ @ &lt;=1280x960 disables Reflex + adds -noreflex; enables Reflex otherwise." Style="{StaticResource OptSub}"/>
+                    <TextBlock x:Name="SubCs2VideoOptimal" Text="Sets FACEIT-safe High CPU Priority (IFEO CpuPriorityClass=3 + -high), MSAA&lt;=2x, AO/VSync/FSR=OFF, HDR=Performance (if HDR Performance looks grainy or worse visually, switch HDR back to Quality in CS2 Video), Dynamic Shadows=All, Low Texture/Particles/Shaders &amp; Bilinear (resolution untouched). On 8C/16T+ @ &lt;=1280x960 disables Reflex + adds -noreflex; enables Reflex otherwise." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptCleanShell" Content="Clean Windows 11 Shell, Steam WebView Tuning, Telemetry, AI &amp; Edge Bg Killer" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Disables Steam WebView GPU Accel/H264/SmoothScroll, UWP Background Apps, Startup Delay, Explorer Preloading, Fast Startup, Storage Sense, Telemetry, Windows/Notepad/Paint AI &amp; Recall, Edge Startup/Bg Mode &amp; Suggestions (keeps Shift+Tab, Clipboard &amp; Edge Passwords)." Style="{StaticResource OptSub}"/>
@@ -3729,6 +3729,7 @@ function Start-WinCS2LabGui {
             $dlg.FindName('OptMouseAndKeys').Content  = & $u 'Rat\u00F3n Sin Aceleraci\u00F3n, Teclado R\u00E1pido y Sin StickyKeys'
             $dlg.FindName('OptDisplayAndGame').Content = & $u 'Pantalla MPO, HAGS, DirectX Flip-Model + VRR y Modo Juego'
             $dlg.FindName('OptCs2VideoOptimal').Content = & $u 'V\u00EDdeo \u00D3ptimo CS2, Prioridad Alta CPU (FACEIT Seguro) y Reflex'
+            $dlg.FindName('SubCs2VideoOptimal').Text = & $u 'Aplica Prioridad Alta CPU segura para FACEIT (IFEO=3 + -high), MSAA<=2x, AO/VSync/FSR=OFF, HDR=Rendimiento (si HDR Rendimiento empeora los visuales o ves grano, c\u00E1mbialo a Calidad en CS2), Sombras Din\u00E1micas=Todas y Detalles Bajos. En 8C/16T+ a <=1280x960 desactiva Reflex + a\u00F1ade -noreflex.'
             $dlg.FindName('OptCleanShell').Content    = & $u 'Shell Limpio, Steam WebView, Telemetr\u00EDa, IA y Edge 2\u00BA Plano'
             $dlg.FindName('OptSafeDebloat').Content   = 'Limpieza Segura de Bloatware y Windows Recall'
             $dlg.FindName('OptRamKernelMsi').Content  = 'RAM, Temporizador Kernel, MMCSS, PCIe MSI y Exclusiones Defender'
