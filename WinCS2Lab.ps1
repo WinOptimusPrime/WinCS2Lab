@@ -286,6 +286,97 @@ function Write-AppLog([string]$Message, [object]$LogQueue = $null) {
     }
 }
 
+function Get-DisplayRefreshInfo {
+    param([int]$TargetWidth = 0, [int]$TargetHeight = 0)
+    if (-not ('WinCS2LabDisplay' -as [type])) {
+        $dispCs = @'
+using System;
+using System.Runtime.InteropServices;
+
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+public struct WinCS2DevMode {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+    public ushort dmSpecVersion; public ushort dmDriverVersion; public ushort dmSize; public ushort dmDriverExtra;
+    public uint dmFields;
+    public int dmPositionX; public int dmPositionY; public uint dmDisplayOrientation; public uint dmDisplayFixedOutput;
+    public short dmColor; public short dmDuplex; public short dmYResolution; public short dmTTOption; public short dmCollate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+    public ushort dmLogPixels; public uint dmBitsPerPel; public uint dmPelsWidth; public uint dmPelsHeight;
+    public uint dmDisplayFlags; public uint dmDisplayFrequency;
+    public uint dmICMMethod; public uint dmICMIntent; public uint dmMediaType; public uint dmDitherType;
+    public uint dmReserved1; public uint dmReserved2; public uint dmPanningWidth; public uint dmPanningHeight;
+}
+
+public static class WinCS2LabDisplay {
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)]
+    private static extern bool EnumDisplaySettings(string lpszDeviceName, int iModeNum, ref WinCS2DevMode lpDevMode);
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)]
+    private static extern int ChangeDisplaySettingsEx(string lpszDeviceName, ref WinCS2DevMode lpDevMode, IntPtr hwnd, uint dwflags, IntPtr lParam);
+
+    public static string Query(int wantW, int wantH) {
+        var cur = new WinCS2DevMode { dmSize = (ushort)Marshal.SizeOf(typeof(WinCS2DevMode)) };
+        if (!EnumDisplaySettings(null, -1, ref cur)) return "0|0|0|0";
+        uint qW = (wantW > 0) ? (uint)wantW : cur.dmPelsWidth;
+        uint qH = (wantH > 0) ? (uint)wantH : cur.dmPelsHeight;
+        uint maxMatch = 0;
+        uint maxCur = cur.dmDisplayFrequency;
+        var m = new WinCS2DevMode { dmSize = (ushort)Marshal.SizeOf(typeof(WinCS2DevMode)) };
+        for (int i = 0; EnumDisplaySettings(null, i, ref m); i++) {
+            if (m.dmPelsWidth == cur.dmPelsWidth && m.dmPelsHeight == cur.dmPelsHeight && m.dmBitsPerPel == cur.dmBitsPerPel) {
+                if (m.dmDisplayFrequency > maxCur) maxCur = m.dmDisplayFrequency;
+            }
+            if (m.dmPelsWidth == qW && m.dmPelsHeight == qH && m.dmBitsPerPel == cur.dmBitsPerPel) {
+                if (m.dmDisplayFrequency > maxMatch) maxMatch = m.dmDisplayFrequency;
+            }
+        }
+        uint bestMax = (maxMatch > 0) ? maxMatch : maxCur;
+        return cur.dmPelsWidth + "|" + cur.dmPelsHeight + "|" + cur.dmDisplayFrequency + "|" + bestMax;
+    }
+
+    public static int SetHz(uint targetHz, bool useMax) {
+        var cur = new WinCS2DevMode { dmSize = (ushort)Marshal.SizeOf(typeof(WinCS2DevMode)) };
+        if (!EnumDisplaySettings(null, -1, ref cur)) return -1;
+        WinCS2DevMode best = cur;
+        bool found = false;
+        uint bestHz = 0;
+        var m = new WinCS2DevMode { dmSize = (ushort)Marshal.SizeOf(typeof(WinCS2DevMode)) };
+        for (int i = 0; EnumDisplaySettings(null, i, ref m); i++) {
+            if (m.dmPelsWidth == cur.dmPelsWidth && m.dmPelsHeight == cur.dmPelsHeight && m.dmBitsPerPel == cur.dmBitsPerPel) {
+                if (useMax) {
+                    if (m.dmDisplayFrequency > bestHz) { best = m; bestHz = m.dmDisplayFrequency; found = true; }
+                } else if (m.dmDisplayFrequency == targetHz) {
+                    best = m; bestHz = m.dmDisplayFrequency; found = true; break;
+                }
+            }
+        }
+        if (!found || bestHz == 0 || bestHz == cur.dmDisplayFrequency) return (int)cur.dmDisplayFrequency;
+        best.dmFields = 0x400000u | 0x80000u | 0x100000u; // DM_DISPLAYFREQUENCY | DM_PELSWIDTH | DM_PELSHEIGHT
+        if (ChangeDisplaySettingsEx(null, ref best, IntPtr.Zero, 0x02u, IntPtr.Zero) != 0) return -2; // CDS_TEST failed
+        if (ChangeDisplaySettingsEx(null, ref best, IntPtr.Zero, 0x01u, IntPtr.Zero) != 0) return -3; // CDS_UPDATEREGISTRY failed
+        return (int)bestHz;
+    }
+}
+'@
+        try { Add-Type -TypeDefinition $dispCs -ErrorAction SilentlyContinue } catch {}
+    }
+    if ('WinCS2LabDisplay' -as [type]) {
+        $raw = [WinCS2LabDisplay]::Query($TargetWidth, $TargetHeight)
+        $p = $raw -split '\|'
+        if ($p.Count -ge 4 -and [int]$p[2] -gt 0) {
+            $curH = [int]$p[2]; $maxH = [int]$p[3]
+            return [PSCustomObject]@{ Width = [int]$p[0]; Height = [int]$p[1]; CurrentHz = $curH; MaxHz = $maxH; AtMax = ($curH -ge ($maxH - 1)) }
+        }
+    }
+    return [PSCustomObject]@{ Width = 0; Height = 0; CurrentHz = 0; MaxHz = 0; AtMax = $true }
+}
+
+function Set-DisplayRefreshRate {
+    param([uint32]$TargetHz = 0, [switch]$UseMax)
+    $null = Get-DisplayRefreshInfo
+    if (-not ('WinCS2LabDisplay' -as [type])) { return -1 }
+    return [WinCS2LabDisplay]::SetHz($TargetHz, [bool]$UseMax)
+}
+
 function Get-SteamAndCs2Paths {
     $steamPath = $null
     foreach ($rp in @('HKCU:\Software\Valve\Steam', 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam', 'HKLM:\SOFTWARE\Valve\Steam')) {
@@ -754,12 +845,11 @@ function Get-SystemAuditSnapshot {
         $steamNoCore0Detail = if ($steamNoCore0Ok) { "Active ($patchedLnks/$totalLnks Steam$cs2Tag patched; CPUs 0 & 1 disabled)" } else { "$patchedLnks/$totalLnks Steam$cs2Tag patched (Click 1-Click Optimize for default No-Core-0)" }
     }
 
-    # Read-only monitor refresh rate check (flags if Windows Display Settings got reset to 60 Hz on a high-Hz monitor)
-    $hzMax = 0
-    try {
-        $hzVals = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.CurrentRefreshRate -gt 0 } | Select-Object -ExpandProperty CurrentRefreshRate)
-        if ($hzVals.Count -gt 0) { $hzMax = [int]($hzVals | Measure-Object -Maximum).Maximum }
-    } catch {}
+    # Dynamic monitor max refresh rate audit (automatically detects 60/144/240/360/480/500/540 Hz max supported by primary screen!)
+    $dispHz = Get-DisplayRefreshInfo
+    $hzCur  = $dispHz.CurrentHz
+    $hzMax  = $dispHz.MaxHz
+    $hzAtMax = $dispHz.AtMax
 
     # Services & Tasks check (single batched CIM + Task Scheduler query for ~10x faster startup)
     $svcTargets = Get-WinCS2ServiceTargets -WiredOnlyNoWifi ([bool]$nic -and -not $wifiUp)
@@ -814,7 +904,7 @@ function Get-SystemAuditSnapshot {
         $powerOk,
         ($usbStillOn -eq 0),
         ($mouseRawOk -and $stickyOff),
-        ($mpoEnabled -and $hagsOn -and $flipModelOk -and $cs2GpuPrefOk),
+        ($mpoEnabled -and $hagsOn -and $flipModelOk -and $cs2GpuPrefOk -and $hzAtMax),
         ($gameModeOk -and $dvr.GameDVR_Enabled -ne 1 -and $shellCleanOk),
         $ramKernOk,
         $pciMsiOk,
@@ -842,9 +932,12 @@ function Get-SystemAuditSnapshot {
         [PSCustomObject]@{ Category = 'Safe Win11 BBRv2 + Loopback';   Ok = ($cong -eq 'BBR2' -and $v4Lb -and $v6Lb); Detail = "TCP:$cong | IPv4/v6 LoopbackLargeMTU Off:$($v4Lb -and $v6Lb)" }
     )
     if ($hzMax -gt 0) {
-        $hzOk = ($hzMax -gt 65)
-        $hzDet = if ($hzOk) { "$hzMax Hz active (High-Refresh Display OK - read-only check)" } else { "$hzMax Hz detected (Check Windows Advanced Display settings if your monitor supports 144Hz+)" }
-        $checklist += [PSCustomObject]@{ Category = 'Display Refresh Rate (Hz)'; Ok = $hzOk; Detail = $hzDet }
+        $hzDet = if ($hzAtMax) {
+            "$hzCur Hz active (Max supported: $hzMax Hz @ $($dispHz.Width)x$($dispHz.Height))"
+        } else {
+            "$hzCur Hz active -> Screen supports $hzMax Hz! (Click 1-Click Optimize to switch to Max $hzMax Hz)"
+        }
+        $checklist += [PSCustomObject]@{ Category = 'Display Refresh Rate (Max Hz)'; Ok = $hzAtMax; Detail = $hzDet }
     }
     if ($cores -ge 8 -and $threads -ge 16 -and $cs2.SteamExe) {
         $checklist += [PSCustomObject]@{ Category = 'Steam Default No-Core-0 (8C/16T)'; Ok = $steamNoCore0Ok; Detail = $steamNoCore0Detail }
@@ -1121,6 +1214,18 @@ function Invoke-OptimizeCs2VideoConfig([string]$SteamDir, [int]$Cores, [int]$Thr
             # Cap MSAA at 2x or lower (if 4x/8x -> drop to 2x; if already 0 or 2 -> keep user's choice)
             if ($raw -match '"setting\.msaa_samples"\s+"(\d+)"' -and [int]$Matches[1] -gt 2) {
                 $kvSet['setting.msaa_samples'] = '2'
+            }
+            # Adapt CS2 refresh rate automatically to the monitor's exact max supported Hz (e.g. 240Hz, 360Hz, 500Hz!)
+            $cs2Disp = Get-DisplayRefreshInfo -TargetWidth $resW -TargetHeight $resH
+            if ($cs2Disp.MaxHz -gt 0) {
+                $curNum = if ($raw -match '"setting\.refreshrate_numerator"\s+"(\d+)"')   { [int]$Matches[1] } else { 0 }
+                $curDen = if ($raw -match '"setting\.refreshrate_denominator"\s+"(\d+)"') { [int]$Matches[1] } else { 1 }
+                if ($curDen -le 0) { $curDen = 1 }
+                $curCs2Hz = if ($curNum -gt 0) { [math]::Round($curNum / $curDen, 1) } else { 0 }
+                if ($curCs2Hz -lt ($cs2Disp.MaxHz - 1)) {
+                    $kvSet['setting.refreshrate_numerator']   = [string]$cs2Disp.MaxHz
+                    $kvSet['setting.refreshrate_denominator'] = '1'
+                }
             }
             if ($IsNvidia) {
                 $kvSet['setting.r_low_latency'] = if ($useNoReflex) { '0' } else { '1' }
@@ -1747,6 +1852,7 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
             UseNexusForGameBarEnabled   = $gb.UseNexusForGameBarEnabled
             GameDVR_Enabled             = $dvr.GameDVR_Enabled
             DirectXUserGlobalSettings   = $dx.DirectXUserGlobalSettings
+            DisplayRefreshHz            = (Get-DisplayRefreshInfo).CurrentHz
             Cs2Exe                      = $cs2.Cs2Exe
             Cs2GpuPreference            = if ($cs2.Cs2Exe) { $dx.($cs2.Cs2Exe) } else { $null }
             MenuShowDelay               = $dsk.MenuShowDelay
@@ -1988,7 +2094,18 @@ function Invoke-FullCs2OptimizeAction {
         if ($cs2.Cs2Exe) {
             Set-ItemProperty -Path $dxPath -Name $cs2.Cs2Exe -Value 'GpuPreference=2;' -Type String -Force
         }
-        Write-AppLog "[OK] MPO ON, HAGS ON, Flip-Model + VRR merged cleanly, Game Mode ON / DVR OFF, CS2 High-Perf GPU set." $LogQueue
+        # Auto-adapt primary monitor to its EXACT maximum supported refresh rate (e.g. 144Hz, 240Hz, 360Hz, 500Hz+)
+        $dispNow = Get-DisplayRefreshInfo
+        $hzMsg = ''
+        if ($dispNow.MaxHz -gt 0 -and -not $dispNow.AtMax) {
+            $appliedHz = Set-DisplayRefreshRate -UseMax
+            if ($appliedHz -gt 0) {
+                $hzMsg = ", Monitor unlocked $($dispNow.CurrentHz)Hz -> ${appliedHz}Hz (Max)"
+            }
+        } elseif ($dispNow.MaxHz -gt 0) {
+            $hzMsg = ", Monitor already at Max $($dispNow.CurrentHz)Hz"
+        }
+        Write-AppLog "[OK] MPO ON, HAGS ON, Flip-Model + VRR merged cleanly, Game Mode ON / DVR OFF, CS2 High-Perf GPU set$hzMsg." $LogQueue
     } else {
         Write-AppLog "[SKIP] Display MPO, HAGS, Flip-Model & Game Mode (unchecked)." $LogQueue
     }
@@ -2612,6 +2729,12 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
         & $restoreDwSafe  'HKCU:\Software\Microsoft\GameBar' 'UseNexusForGameBarEnabled' $us.UseNexusForGameBarEnabled
         & $restoreDwSafe  'HKCU:\System\GameConfigStore' 'GameDVR_Enabled' $us.GameDVR_Enabled
         & $restoreStrSafe 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' 'DirectXUserGlobalSettings' $us.DirectXUserGlobalSettings
+        if (($us.PSObject.Properties.Name -contains 'DisplayRefreshHz') -and [int]$us.DisplayRefreshHz -gt 0) {
+            $curDispRev = Get-DisplayRefreshInfo
+            if ($curDispRev.CurrentHz -gt 0 -and $curDispRev.CurrentHz -ne [int]$us.DisplayRefreshHz) {
+                $null = Set-DisplayRefreshRate -TargetHz ([uint32]$us.DisplayRefreshHz)
+            }
+        }
         if ($us.Cs2Exe) {
             & $restoreStrSafe 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' $us.Cs2Exe $us.Cs2GpuPreference
         }
@@ -3739,8 +3862,8 @@ $script:CustomizeXaml = @"
                     <CheckBox x:Name="OptMouseAndKeys" Content="Mouse 1:1 Raw Precision (6/11), Crisp Keyboard &amp; Anti-Interrupt Keys" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Disables Pointer Precision acceleration &amp; applies 6/11 (1:1) sensitivity live via Win32 API (keeps MouseDataQueueSize stock for 4K/8KHz mice), sets Keyboard repeat (0/31) &amp; turns off StickyKeys/FilterKeys popups." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptDisplayAndGame" Content="Display MPO, HAGS, CS2 High DPI Scaling Fix, Flip-Model + VRR &amp; Game Mode" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Keeps MPO ON, enables HAGS, sets cs2.exe High DPI Override (Application + Program DPI, removing DISABLEDXMAXIMIZEDWINDOWEDMODE), merges Flip-Model + VRR, sets CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptDisplayAndGame" Content="Display Max Hz, MPO, HAGS, CS2 High DPI Scaling Fix, Flip-Model + VRR &amp; Game Mode" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Automatically adapts Windows &amp; CS2 to your screen's exact max refresh rate (e.g. 240/360/500 Hz), keeps MPO ON, enables HAGS, sets cs2.exe High DPI Override (Application + Program DPI), merges Flip-Model + VRR, sets CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptCs2VideoOptimal" Content="Optimal CS2 Video Settings, High CPU Priority &amp; Reflex (Backed Up)" Style="{StaticResource OptChk}"/>
                     <TextBlock x:Name="SubCs2VideoOptimal" Text="Sets FACEIT-safe High CPU Priority (IFEO CpuPriorityClass=3 + -high), MSAA&lt;=2x, AO/VSync/FSR=OFF, HDR=Performance (if HDR Performance looks grainy or worse visually, switch HDR back to Quality in CS2 Video), Dynamic Shadows=All, Low Texture/Particles/Shaders &amp; Bilinear (resolution untouched). On 8C/16T+ @ &lt;=1280x960 disables Reflex + adds -noreflex; enables Reflex otherwise." Style="{StaticResource OptSub}"/>
@@ -4016,6 +4139,7 @@ function Start-WinCS2LabGui {
     # Collect our functions so background runspaces can invoke them cleanly without freezing WPF
     $funcNames = @(
         'Get-WinCS2ServiceTargets','Get-WinCS2PolicyTargets','Get-WinCS2TaskTargets','Test-Is8Core16ThreadOrHigher','Get-DefaultOptimizeOptions','Test-IsAdmin','Write-AppLog',
+        'Get-DisplayRefreshInfo','Set-DisplayRefreshRate',
         'Get-SteamAndCs2Paths','Get-ActiveEthernetAdapter','Test-WifiIsActive','Get-AfterburnerExePath',
         'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-FpsDrainSoftwareAudit','Get-SteamShortcutPaths','Get-Cs2ShortcutPaths','Get-Cs2VideoAdvisory','Get-SystemAuditSnapshot',
         'Test-LoopbackTcp','Wait-NicUp','Get-PowerCfgAcIndex','Resolve-NicEnumValue','Invoke-OptimizeCs2VideoConfig','Invoke-ConfigureSteamNoCore0Default','Invoke-ApplyNvidiaDrsCs2Profile','Set-Win11PowerOverlay','Get-Win11PowerOverlay','Save-BaselineOnce',
@@ -4248,7 +4372,7 @@ function Start-WinCS2LabGui {
             $dlg.FindName('BtnSaveCustomize').Content = 'Guardar y Cerrar'
             $dlg.FindName('OptPowerAndUsb').Content   = & $u 'Plan de Energ\u00EDa, Mejor Rendimiento, NVMe, PCIe ASPM y USB'
             $dlg.FindName('OptMouseAndKeys').Content  = & $u 'Rat\u00F3n Sin Aceleraci\u00F3n, Teclado R\u00E1pido y Sin StickyKeys'
-            $dlg.FindName('OptDisplayAndGame').Content = & $u 'Pantalla MPO, HAGS, DirectX Flip-Model + VRR y Modo Juego'
+            $dlg.FindName('OptDisplayAndGame').Content = & $u 'Pantalla Hz M\u00E1x., MPO, HAGS, High DPI CS2, Flip-Model + VRR y Modo Juego'
             $dlg.FindName('OptCs2VideoOptimal').Content = & $u 'V\u00EDdeo \u00D3ptimo CS2, Prioridad Alta CPU (FACEIT Seguro) y Reflex'
             $dlg.FindName('SubCs2VideoOptimal').Text = & $u 'Aplica Prioridad Alta CPU segura para FACEIT (IFEO=3 + -high), MSAA<=2x, AO/VSync/FSR=OFF, HDR=Rendimiento (si HDR Rendimiento empeora los visuales o ves el v\u00EDdeo granulado, c\u00E1mbialo a Calidad en CS2), Sombras Din\u00E1micas=Todas y Detalles Bajos. En 8C/16T+ a <=1280x960 desactiva Reflex + a\u00F1ade -noreflex.'
             $dlg.FindName('OptCleanShell').Content    = & $u 'Shell Limpio, Steam WebView, Telemetr\u00EDa, IA y Edge 2\u00BA Plano'
