@@ -3415,8 +3415,8 @@ $script:WpfXaml = @"
             </Border>
         </Grid>
 
-        <!-- ROW 2: Master 1-Click Action Bar (Dead-Center Middle: Left = Rescan/Revert | Center = 1-Click Hero | Right = Customize) -->
-        <Border Grid.Row="2" Style="{StaticResource Card}" BorderBrush="#4338CA" BorderThickness="1.2" Background="#12121D" Padding="18,13" Margin="0,0,0,12">
+        <!-- ROW 2: Uncluttered Dead-Center 1-Click Hero Bar (Left = Factory Revert | Center = 1-Click Hero | Right = Customize) -->
+        <Border Grid.Row="2" x:Name="HeroActionBar" Style="{StaticResource Card}" BorderBrush="#4338CA" BorderThickness="1.2" Background="#12121D" Padding="18,13" Margin="0,0,0,12">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -3425,15 +3425,14 @@ $script:WpfXaml = @"
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <Button x:Name="BtnRescan" Content="Rescan" Style="{StaticResource ActionBtn}" Height="36" Margin="0,0,8,0"/>
                     <Button x:Name="BtnRevertAll" Content="Factory Revert All" Style="{StaticResource ActionBtn}" Height="36" Foreground="#FBBF24" BorderBrush="#52401E"
                             ToolTip="Restores every Windows, service, task, network &amp; GPU setting from baseline_backup.json"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2" Style="{StaticResource HeroBtn}"
-                            MinWidth="350" Height="42" Padding="28,0" FontSize="14" HorizontalAlignment="Center"/>
-                    <TextBlock x:Name="LblActionHint" Text="Includes Native Persistent NVIDIA Auto-OC  |  Auto-backups first  |  100% Reversible" Foreground="#A1A1AA" FontSize="11" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                            MinWidth="360" Height="44" Padding="28,0" FontSize="14.5" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="LblActionHint" Text="Includes Native Persistent NVIDIA Auto-OC  |  Auto-backups  |  100% Reversible" Foreground="#A1A1AA" FontSize="11" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -3443,32 +3442,36 @@ $script:WpfXaml = @"
             </Grid>
         </Border>
 
-        <!-- ROW 3: Left = Live Checklist + Activity Log | Right = Intelligent NVIDIA Auto-OC + Match Tools -->
+        <!-- ROW 3: Left = Clean Full-Height Audit + Slim Live Log | Right = Compact NVIDIA Auto-OC + Match-Day Utilities -->
         <Grid Grid.Row="3" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.7*"/>
+                <ColumnDefinition Width="1.75*"/>
                 <ColumnDefinition Width="12"/>
                 <ColumnDefinition Width="1*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Left Column: Tabbed Live Audit + FPS-Drain Software Scanner + Execution Log -->
+            <!-- Left Column: Tabbed Live Audit + Slim Execution Log -->
             <Border Grid.Column="0" Style="{StaticResource Card}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="1.32*"/>
+                        <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="0.78*"/>
+                        <RowDefinition Height="118"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Clean 2-Tab Switcher (Windows 11 Audit | Penalty Software - only shown when installed!) -->
+                    <!-- Clean Audit Header (Tabs on Left | Rescan & Uninstall on Right) -->
                     <DockPanel Grid.Row="0" Margin="0,0,0,8">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="BtnTabAudit" Content="Windows 11 Audit (12)" Style="{StaticResource ActionBtn}" Padding="10,4" FontSize="11" Margin="0,0,6,0" Background="#1E1B4B" BorderBrush="#6366F1"/>
                             <Button x:Name="BtnTabBloat" Content="Penalty Software" Style="{StaticResource ActionBtn}" Padding="10,4" FontSize="11" Visibility="Collapsed"/>
                         </StackPanel>
-                        <Button x:Name="BtnOpenUninstall" Content="Open Uninstall Apps" Style="{StaticResource ActionBtn}" Padding="9,4" FontSize="10.5" HorizontalAlignment="Right" Visibility="Collapsed"
-                                ToolTip="Opens Windows Installed Apps so YOU can decide what to uninstall (WinCS2Lab never uninstalls your custom software automatically)"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button x:Name="BtnOpenUninstall" Content="Open Uninstall Apps" Style="{StaticResource ActionBtn}" Padding="9,4" FontSize="10.5" Margin="0,0,6,0" Visibility="Collapsed"
+                                    ToolTip="Opens Windows Installed Apps so YOU can decide what to uninstall (WinCS2Lab never uninstalls your custom software automatically)"/>
+                            <Button x:Name="BtnRescan" Content="Rescan" Style="{StaticResource ActionBtn}" Padding="10,4" FontSize="10.5"
+                                    ToolTip="Re-scans hardware, GPU OC status, and every Windows 11 CS2 audit check"/>
+                        </StackPanel>
                     </DockPanel>
 
                     <ListBox x:Name="LstChecklist" Grid.Row="1" Background="#0A0A0E" BorderBrush="#27272A" BorderThickness="1"
@@ -3490,15 +3493,15 @@ $script:WpfXaml = @"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
                     </Grid>
 
-                    <TextBlock x:Name="LblLogHdr" Grid.Row="2" Text="LIVE EXECUTION LOG" FontSize="9.5" FontWeight="Bold" Foreground="#71717A" Margin="0,10,0,6"/>
+                    <TextBlock x:Name="LblLogHdr" Grid.Row="2" Text="LIVE EXECUTION LOG" FontSize="9.5" FontWeight="Bold" Foreground="#71717A" Margin="0,10,0,5"/>
 
                     <TextBox x:Name="TxtLog" Grid.Row="3" Background="#0A0A0E" BorderBrush="#27272A" BorderThickness="1"
-                             Foreground="#A1A1AA" FontFamily="Consolas" FontSize="11.2" Padding="8"
+                             Foreground="#A1A1AA" FontFamily="Consolas" FontSize="11" Padding="8"
                              IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
                 </Grid>
             </Border>
 
-            <!-- Right Column: Smart NVIDIA Auto-OC + Match-Day Utilities -->
+            <!-- Right Column: Compact NVIDIA Auto-OC + Clean Match-Day Utilities -->
             <Grid Grid.Column="2">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -3506,20 +3509,22 @@ $script:WpfXaml = @"
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Intelligent NVIDIA Auto-OC Panel -->
-                <Border Grid.Row="0" Style="{StaticResource Card}" BorderBrush="#1E3A2F">
+                <!-- Compact NVIDIA Auto-OC Panel -->
+                <Border Grid.Row="0" x:Name="CardNvidiaOc" Style="{StaticResource Card}" BorderBrush="#1E3A2F">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
-                            <TextBlock x:Name="LblOcTitle" Text="SMART NVIDIA 1-CLICK AUTO-OC" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
-                            <TextBlock x:Name="LblOcOnly" Text="NVIDIA ONLY" FontSize="9.5" FontWeight="Bold" Foreground="#71717A" HorizontalAlignment="Right"/>
+                            <TextBlock x:Name="LblOcTitle" Text="NVIDIA AUTO-OC" FontSize="10" FontWeight="Bold" Foreground="#34D399" VerticalAlignment="Center"/>
+                            <Border x:Name="OcStatusBadge" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="5" Padding="7,1.5" HorizontalAlignment="Right">
+                                <TextBlock x:Name="LblOcOnly" Text="CHECKING" FontSize="9.5" FontWeight="Bold" Foreground="#A1A1AA"/>
+                            </Border>
                         </DockPanel>
 
-                        <Border Background="#0A0A0E" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10">
+                        <Border Background="#0A0A0E" BorderBrush="#27272A" BorderThickness="1" CornerRadius="8" Padding="11,9" Margin="0,0,0,10">
                             <StackPanel>
-                                <TextBlock x:Name="TxtOcMatched" Text="Matched GPU: Detecting..." FontSize="12.5" FontWeight="Bold" Foreground="#F4F4F5" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="TxtOcCurve" Text="Safe Curve: --" FontSize="12" FontWeight="SemiBold" Foreground="#34D399" FontFamily="Consolas" Margin="0,4,0,4"/>
-                                <TextBlock x:Name="TxtOcNote" Text="Native NVIDIA Driver (NVML). Stock voltage only; persistent at boot with ZERO MSI Afterburner open or on startup." FontSize="11" Foreground="#A1A1AA" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="TxtAbStatus" Text="Engine: Checking..." FontSize="10.5" Foreground="#71717A" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="TxtOcMatched" Text="Detecting GPU..." FontSize="12.5" FontWeight="Bold" Foreground="#F4F4F5" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="TxtOcCurve" Text="Safe Curve: --" FontSize="11.8" FontWeight="SemiBold" Foreground="#34D399" FontFamily="Consolas" Margin="0,4,0,3"/>
+                                <TextBlock x:Name="TxtOcNote" Text="Native NVML | Persistent at boot | Zero Afterburner" FontSize="10.8" Foreground="#A1A1AA" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="TxtAbStatus" Text="Included in 1-Click Optimize" FontSize="10.2" Foreground="#71717A" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Border>
 
@@ -3529,7 +3534,7 @@ $script:WpfXaml = @"
                                 <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="1*"/>
                             </Grid.ColumnDefinitions>
-                            <Button x:Name="BtnSmartOc" Grid.Column="0" Content="1-Click Auto-OC GPU" Style="{StaticResource NvidiaBtn}" Height="36"/>
+                            <Button x:Name="BtnSmartOc" Grid.Column="0" Content="Auto-OC GPU" Style="{StaticResource NvidiaBtn}" Height="36"/>
                             <Button x:Name="BtnRevertOc" Grid.Column="2" Content="Stock GPU" Style="{StaticResource ActionBtn}" Height="36" Foreground="#FBBF24" BorderBrush="#52401E"/>
                         </Grid>
                     </StackPanel>
@@ -3544,13 +3549,13 @@ $script:WpfXaml = @"
                         </Grid.RowDefinitions>
                         <TextBlock x:Name="LblMatchHdr" Grid.Row="0" Text="MATCH-DAY UTILITIES" FontSize="9.5" FontWeight="Bold" Foreground="#71717A" Margin="0,0,0,10"/>
                         <StackPanel Grid.Row="1" VerticalAlignment="Center">
-                            <Button x:Name="BtnSteamAffinity" Content="Launch Steam (No Core 0 Affinity)" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Background="#1E1B4B" BorderBrush="#6366F1" Margin="0,0,0,8"
+                            <Button x:Name="BtnSteamAffinity" Content="Launch Steam (No Core 0)" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Background="#1E1B4B" BorderBrush="#6366F1" Margin="0,0,0,8"
                                     ToolTip="Cleanly restarts Steam without CPU 0 &amp; 1 so CS2 inherits clean non-Core-0 affinity with FACEIT AC"/>
-                            <Button x:Name="BtnMatchMode" Content="CS2 Match Mode (Stop Sensors/Browsers + RAM)" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Margin="0,0,0,8"
+                            <Button x:Name="BtnMatchMode" Content="CS2 Match Mode (Free RAM)" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Margin="0,0,0,8"
                                     ToolTip="Closes heavy browsers &amp; hardware sensor-polling tools (HWiNFO/RTSS/Overwolf) and trims idle working sets while keeping Steam, FACEIT AC, TS3 &amp; Discord running"/>
-                            <Button x:Name="BtnCleanCaches" Content="Clean GPU Shader &amp; Temp Caches" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Margin="0,0,0,8"
-                                    ToolTip="Safely clears NVIDIA DXCache/GLCache, DirectX D3DSCache &amp; Temp without touching Steam/CS2 configs"/>
-                            <Button x:Name="BtnOpenJitterLab" Content="Launch WinJitterLab (60Hz Ping &amp; Bufferbloat)" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Background="#082F49" BorderBrush="#38BDF8" Foreground="#BAE6FD"
+                            <Button x:Name="BtnCleanCaches" Content="Clean All Shader Caches" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Margin="0,0,0,8"
+                                    ToolTip="Safely clears DirectX D3DSCache, NVIDIA/AMD/Intel caches, CS2 shadercache &amp; Temp without touching Steam/CS2 configs"/>
+                            <Button x:Name="BtnOpenJitterLab" Content="Open WinJitterLab (Ping Test)" Style="{StaticResource ActionBtn}" Height="36" Padding="12,0" Background="#082F49" BorderBrush="#38BDF8" Foreground="#BAE6FD"
                                     ToolTip="Opens companion tool WinJitterLab to test live 60Hz ping/jitter, 3-phase bufferbloat &amp; FACEIT/Valve server routes"/>
                         </StackPanel>
                     </Grid>
@@ -3704,6 +3709,7 @@ function Start-WinCS2LabGui {
     foreach ($name in @(
         'AdminBadge','AdminBadgeText','LblSafeBadge','BtnLangEn','BtnLangEs','LblScoreTitle',
         'LblCpuHdr','LblGpuHdr','LblRamHdr','LblNetHdr','LblLogHdr','LblOcTitle','LblOcOnly','LblMatchHdr','LblActionHint',
+        'HeroActionBar','CardNvidiaOc','OcStatusBadge',
         'TxtOs','TxtCs2Path','ScoreBox','TxtScore',
         'TxtCpuName','TxtCpuMeta','TxtPowerMeta','TxtGpuName','TxtGpuClocks','TxtGpuTempPl',
         'TxtRamTotal','TxtRamFree','TxtStorage','TxtNetSummary','TxtTcpStatus','TxtSecurity',
@@ -3717,6 +3723,7 @@ function Start-WinCS2LabGui {
     }
 
     $selectedOptions = Get-DefaultOptimizeOptions
+    $doneActions = @{}
 
     # Auto-detect system UI language (EN / ES) with optional user override saved to lang.txt
     $langFile = Join-Path $script:DataDir 'lang.txt'
@@ -3737,6 +3744,111 @@ function Start-WinCS2LabGui {
         $ctl.AdminBadgeText.Foreground = $brushConv.ConvertFrom('#FBBF24')
     }
 
+    $setBtnStyle = {
+        param($btn, [string]$Bg, [string]$Border, [string]$Fg)
+        $btn.Background  = $brushConv.ConvertFrom($Bg)
+        $btn.BorderBrush = $brushConv.ConvertFrom($Border)
+        $btn.Foreground  = $brushConv.ConvertFrom($Fg)
+    }
+
+    $syncButtonStates = {
+        $isEs = ($script:UiLang -eq 'es')
+        $cnt = @($selectedOptions.Values | Where-Object { $_ -eq $true }).Count
+        $snapNow = if ($state) { $state.Snapshot } else { $null }
+        $is100 = ($snapNow -and $snapNow.Score -ge 100)
+        $optGreen = ($doneActions['OptimizeAll'] -or $is100)
+
+        # 1. Master 1-Click Hero Button + Hero Bar Frame (turns Emerald Green when 100% or after applying!)
+        if ($optGreen) {
+            & $setBtnStyle $ctl.BtnOptimizeAll '#059669' '#34D399' '#FFFFFF'
+            $ctl.HeroActionBar.Background  = $brushConv.ConvertFrom('#0D1A15')
+            $ctl.HeroActionBar.BorderBrush = $brushConv.ConvertFrom('#10B981')
+            $ctl.BtnOptimizeAll.Content = if ($isEs) { '[OK] Windows 11 Optimizado para CS2 (100%)' } else { '[OK] CS2 Optimized (100%) - Click to Re-Apply' }
+        } else {
+            & $setBtnStyle $ctl.BtnOptimizeAll '#6366F1' '#818CF8' '#FFFFFF'
+            $ctl.HeroActionBar.Background  = $brushConv.ConvertFrom('#12121D')
+            $ctl.HeroActionBar.BorderBrush = $brushConv.ConvertFrom('#4338CA')
+            $ctl.BtnOptimizeAll.Content = if ($isEs) { 'Optimizar Windows 11 para CS2 (1 Clic)' } else { '1-Click Optimize Windows 11 for CS2' }
+        }
+
+        # 2. Customize Button (turns Emerald Green when user saves custom selection)
+        $cLbl = if ($isEs) { 'Personalizar' } else { 'Customize' }
+        if ($doneActions['Customize']) {
+            & $setBtnStyle $ctl.BtnCustomize '#064E3B' '#34D399' '#A7F3D0'
+            $ctl.BtnCustomize.Content = "[OK] $cLbl ($cnt/$($selectedOptions.Count))"
+        } else {
+            & $setBtnStyle $ctl.BtnCustomize '#18181B' '#3F3F46' '#F4F4F5'
+            $ctl.BtnCustomize.Content = "$cLbl ($cnt/$($selectedOptions.Count))"
+        }
+
+        # 3. Rescan Button
+        if ($doneActions['Rescan']) {
+            & $setBtnStyle $ctl.BtnRescan '#064E3B' '#34D399' '#A7F3D0'
+            $ctl.BtnRescan.Content = if ($isEs) { '[OK] Escaneado' } else { '[OK] Scanned' }
+        } else {
+            & $setBtnStyle $ctl.BtnRescan '#18181B' '#3F3F46' '#F4F4F5'
+            $ctl.BtnRescan.Content = if ($isEs) { 'Reescanear' } else { 'Rescan' }
+        }
+
+        # 4. Factory Revert All Button
+        if ($doneActions['RevertAll']) {
+            & $setBtnStyle $ctl.BtnRevertAll '#064E3B' '#34D399' '#A7F3D0'
+            $ctl.BtnRevertAll.Content = if ($isEs) { '[OK] Restaurado' } else { '[OK] Reverted' }
+        } else {
+            & $setBtnStyle $ctl.BtnRevertAll '#18181B' '#52401E' '#FBBF24'
+            $ctl.BtnRevertAll.Content = if ($isEs) { 'Restaurar Todo' } else { 'Factory Revert All' }
+        }
+
+        # 5. Smart NVIDIA Auto-OC + Stock GPU Buttons
+        $ocActive = ($doneActions['SmartOc'] -or ($snapNow -and $snapNow.Gpu.IsNvidia -and $snapNow.Gpu.OcTaskRegistered))
+        if ($ocActive) {
+            & $setBtnStyle $ctl.BtnSmartOc '#059669' '#34D399' '#FFFFFF'
+            $ctl.BtnSmartOc.Content = if ($isEs) { '[OK] Auto-OC Activo' } else { '[OK] Auto-OC Active' }
+            $ctl.CardNvidiaOc.BorderBrush = $brushConv.ConvertFrom('#10B981')
+        } else {
+            & $setBtnStyle $ctl.BtnSmartOc '#065F46' '#10B981' '#ECFDF5'
+            $ctl.BtnSmartOc.Content = if ($isEs) { 'Auto-OC GPU' } else { 'Auto-OC GPU' }
+            $ctl.CardNvidiaOc.BorderBrush = $brushConv.ConvertFrom('#1E3A2F')
+        }
+        if ($doneActions['RevertOc']) {
+            & $setBtnStyle $ctl.BtnRevertOc '#064E3B' '#34D399' '#A7F3D0'
+            $ctl.BtnRevertOc.Content = if ($isEs) { '[OK] GPU Stock' } else { '[OK] Stock GPU' }
+        } else {
+            & $setBtnStyle $ctl.BtnRevertOc '#18181B' '#52401E' '#FBBF24'
+            $ctl.BtnRevertOc.Content = if ($isEs) { 'GPU Stock' } else { 'Stock GPU' }
+        }
+
+        # 6. Match-Day Utility Buttons (turn Emerald Green on click/completion!)
+        if ($doneActions['SteamAffinity']) {
+            & $setBtnStyle $ctl.BtnSteamAffinity '#064E3B' '#34D399' '#A7F3D0'
+            $ctl.BtnSteamAffinity.Content = if ($isEs) { '[OK] Steam Iniciado (Sin Core 0)' } else { '[OK] Steam Launched (No Core 0)' }
+        } else {
+            & $setBtnStyle $ctl.BtnSteamAffinity '#1E1B4B' '#6366F1' '#F4F4F5'
+            $ctl.BtnSteamAffinity.Content = if ($isEs) { 'Iniciar Steam (Sin Core 0)' } else { 'Launch Steam (No Core 0)' }
+        }
+        if ($doneActions['MatchMode']) {
+            & $setBtnStyle $ctl.BtnMatchMode '#064E3B' '#34D399' '#A7F3D0'
+            $ctl.BtnMatchMode.Content = if ($isEs) { '[OK] Modo Partida Listo' } else { '[OK] Match Mode Ready' }
+        } else {
+            & $setBtnStyle $ctl.BtnMatchMode '#18181B' '#3F3F46' '#F4F4F5'
+            $ctl.BtnMatchMode.Content = if ($isEs) { 'Modo Partida CS2 (Liberar RAM)' } else { 'CS2 Match Mode (Free RAM)' }
+        }
+        if ($doneActions['CleanCaches']) {
+            & $setBtnStyle $ctl.BtnCleanCaches '#064E3B' '#34D399' '#A7F3D0'
+            $ctl.BtnCleanCaches.Content = if ($isEs) { '[OK] Shaders Limpiados' } else { '[OK] Shaders Cleaned' }
+        } else {
+            & $setBtnStyle $ctl.BtnCleanCaches '#18181B' '#3F3F46' '#F4F4F5'
+            $ctl.BtnCleanCaches.Content = if ($isEs) { & $u 'Limpiar Todos los Shaders' } else { 'Clean All Shader Caches' }
+        }
+        if ($doneActions['OpenJitterLab']) {
+            & $setBtnStyle $ctl.BtnOpenJitterLab '#064E3B' '#34D399' '#A7F3D0'
+            $ctl.BtnOpenJitterLab.Content = if ($isEs) { '[OK] WinJitterLab Abierto' } else { '[OK] WinJitterLab Opened' }
+        } else {
+            & $setBtnStyle $ctl.BtnOpenJitterLab '#082F49' '#38BDF8' '#BAE6FD'
+            $ctl.BtnOpenJitterLab.Content = if ($isEs) { 'Abrir WinJitterLab (Test Ping)' } else { 'Open WinJitterLab (Ping Test)' }
+        }
+    }
+
     $applyUiLanguage = {
         param([string]$Lang, [bool]$SavePref = $false)
         $script:UiLang = if ($Lang -eq 'es') { 'es' } else { 'en' }
@@ -3747,7 +3859,6 @@ function Start-WinCS2LabGui {
         $ctl.BtnLangEs.Background = $brushConv.ConvertFrom($(if ($isEs) { '#6366F1' } else { 'Transparent' }))
         $ctl.BtnLangEs.Foreground = $brushConv.ConvertFrom($(if ($isEs) { '#FFFFFF' } else { '#71717A' }))
 
-        $cnt = @($selectedOptions.Values | Where-Object { $_ -eq $true }).Count
         if ($isEs) {
             $win.Title = & $u 'WinCS2Lab v2.0 - Optimizador Windows 11 CS2, Steam, Apps Penalizadoras y Auto-OC NVIDIA'
             $ctl.AdminBadgeText.Text    = if ($isAdmin) { 'MODO ADMIN' } else { 'SOLO LECTURA (Ejecutar como Admin)' }
@@ -3758,22 +3869,11 @@ function Start-WinCS2LabGui {
             $ctl.LblRamHdr.Text         = 'MEMORIA Y SENSORES'
             $ctl.LblNetHdr.Text         = 'RED Y ANTI-CHEAT'
             $ctl.LblLogHdr.Text         = & $u 'REGISTRO EN VIVO'
-            $ctl.LblOcTitle.Text        = 'AUTO-OC NVIDIA EN 1 CLIC'
-            $ctl.LblOcOnly.Text         = 'SOLO NVIDIA'
+            $ctl.LblOcTitle.Text        = 'AUTO-OC NVIDIA'
             $ctl.LblMatchHdr.Text       = 'UTILIDADES DE PARTIDA'
-            $ctl.LblActionHint.Text     = & $u 'Incluye Auto-OC NVIDIA Nativo Persistente | Copia autom\u00E1tica | 100% Reversible'
+            $ctl.LblActionHint.Text     = & $u 'Incluye Auto-OC NVIDIA Nativo Persistente  |  Copia autom\u00E1tica  |  100% Reversible'
             $ctl.BtnTabAudit.Content    = & $u 'Auditor\u00EDa Windows 11 (12)'
             $ctl.BtnOpenUninstall.Content = 'Abrir Desinstalar Apps'
-            $ctl.BtnSmartOc.Content     = 'Auto-OC GPU (1 Clic)'
-            $ctl.BtnRevertOc.Content    = 'GPU Stock'
-            $ctl.BtnSteamAffinity.Content = 'Iniciar Steam (Sin Core 0)'
-            $ctl.BtnMatchMode.Content   = 'Modo Partida CS2 (Cerrar Sensores/Navegadores + RAM)'
-            $ctl.BtnCleanCaches.Content = & $u 'Limpiar Cach\u00E9s GPU y Temporales'
-            $ctl.BtnOpenJitterLab.Content = 'Abrir WinJitterLab (Test Ping 60Hz y Jitter)'
-            $ctl.BtnOptimizeAll.Content = 'Optimizar Windows 11 para CS2 (1 Clic)'
-            $ctl.BtnCustomize.Content   = "Personalizar ($cnt/$($selectedOptions.Count))"
-            $ctl.BtnRescan.Content      = 'Reescanear'
-            $ctl.BtnRevertAll.Content   = 'Restaurar Todo'
         } else {
             $win.Title = 'WinCS2Lab v2.0 - Windows 11 CS2 Fine-Tuning, Steam Tuning, Penalty Software & Smart NVIDIA Auto-OC'
             $ctl.AdminBadgeText.Text    = if ($isAdmin) { 'ADMIN MODE' } else { 'READ-ONLY (Run as Admin to apply)' }
@@ -3784,23 +3884,13 @@ function Start-WinCS2LabGui {
             $ctl.LblRamHdr.Text         = 'MEMORY & SENSORS'
             $ctl.LblNetHdr.Text         = 'NETWORK & ANTI-CHEAT'
             $ctl.LblLogHdr.Text         = 'LIVE EXECUTION LOG'
-            $ctl.LblOcTitle.Text        = 'SMART NVIDIA 1-CLICK AUTO-OC'
-            $ctl.LblOcOnly.Text         = 'NVIDIA ONLY'
+            $ctl.LblOcTitle.Text        = 'NVIDIA AUTO-OC'
             $ctl.LblMatchHdr.Text       = 'MATCH-DAY UTILITIES'
-            $ctl.LblActionHint.Text     = 'Includes Native Persistent NVIDIA Auto-OC | Auto-backups first | 100% Reversible'
+            $ctl.LblActionHint.Text     = 'Includes Native Persistent NVIDIA Auto-OC  |  Auto-backups  |  100% Reversible'
             $ctl.BtnTabAudit.Content    = 'Windows 11 Audit (12)'
             $ctl.BtnOpenUninstall.Content = 'Open Uninstall Apps'
-            $ctl.BtnSmartOc.Content     = '1-Click Auto-OC GPU'
-            $ctl.BtnRevertOc.Content    = 'Stock GPU'
-            $ctl.BtnSteamAffinity.Content = 'Launch Steam (No Core 0 Affinity)'
-            $ctl.BtnMatchMode.Content   = 'CS2 Match Mode (Stop Sensors/Browsers + RAM)'
-            $ctl.BtnCleanCaches.Content = 'Clean GPU Shader & Temp Caches'
-            $ctl.BtnOpenJitterLab.Content = 'Launch WinJitterLab (60Hz Ping & Bufferbloat)'
-            $ctl.BtnOptimizeAll.Content = '1-Click Optimize Windows 11 for CS2'
-            $ctl.BtnCustomize.Content   = "Customize ($cnt/$($selectedOptions.Count))"
-            $ctl.BtnRescan.Content      = 'Rescan'
-            $ctl.BtnRevertAll.Content   = 'Factory Revert All'
         }
+        & $syncButtonStates
         if ($state -and $state.Snapshot -and $state.Snapshot.FpsDrainAudit -and $state.Snapshot.FpsDrainAudit.TotalCount -gt 0) {
             $fd = $state.Snapshot.FpsDrainAudit
             $lblP = if ($isEs) { & $u 'Apps Penalizadoras' } else { 'Penalty Software' }
@@ -3811,13 +3901,14 @@ function Start-WinCS2LabGui {
     $ctl.BtnLangEs.Add_Click({ & $applyUiLanguage 'es' $true })
 
     $state = [hashtable]::Synchronized(@{
-        Busy      = $false
-        Snapshot  = $null
-        SnapDirty = $false
-        StatusMsg = 'Scanning hardware & Windows 11 CS2 optimization state...'
-        LogQueue  = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
-        ActivePs  = $null
-        ActiveAr  = $null
+        Busy          = $false
+        Snapshot      = $null
+        SnapDirty     = $false
+        LastActionTag = ''
+        StatusMsg     = 'Scanning hardware & Windows 11 CS2 optimization state...'
+        LogQueue      = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
+        ActivePs      = $null
+        ActiveAr      = $null
     })
 
     # Collect our functions so background runspaces can invoke them cleanly without freezing WPF
@@ -3879,21 +3970,36 @@ function Start-WinCS2LabGui {
             $ctl.TxtGpuClocks.Text = "Core: $($s.Gpu.LiveCoreMHz) | Mem: $($s.Gpu.LiveMemMHz)"
             $ctl.TxtGpuTempPl.Text = "PL: $($s.Gpu.LivePowerLimitW) | Temp: $($s.Gpu.LiveTempC) | Drv $($s.Gpu.DriverVersion)"
             $p = $s.Gpu.OcProfile
-            $ctl.TxtOcMatched.Text = "Detected: $($p.MatchedModel)"
+            $ctl.TxtOcMatched.Text = "$($p.MatchedModel)"
             $ctl.TxtOcCurve.Text = "+$($p.CoreMHz) MHz Core  |  +$($p.MemMHz) MHz Mem  |  $($p.PowerLimit)% PL"
-            $ctl.TxtOcNote.Text = "$($p.Note). Native NVIDIA Driver (NVML) - zero MSI Afterburner open or on startup; persistent at boot."
-            $taskState = if ($s.Gpu.OcTaskRegistered) { 'Persistent Boot OC Active' } else { 'Boot OC Off (Included in 1-Click)' }
-            $ctl.TxtAbStatus.Text = "Engine: Native NVML (0% overhead)  |  $taskState"
+            $ctl.TxtOcNote.Text = "Native NVML  |  Persistent at boot  |  Zero Afterburner"
+            if ($s.Gpu.OcTaskRegistered) {
+                $ctl.OcStatusBadge.Background  = $brushConv.ConvertFrom('#064E3B')
+                $ctl.OcStatusBadge.BorderBrush = $brushConv.ConvertFrom('#34D399')
+                $ctl.LblOcOnly.Foreground      = $brushConv.ConvertFrom('#34D399')
+                $ctl.LblOcOnly.Text            = 'ACTIVE'
+                $ctl.TxtAbStatus.Text          = 'Persistent Boot OC Active (0% overhead)'
+            } else {
+                $ctl.OcStatusBadge.Background  = $brushConv.ConvertFrom('#18181B')
+                $ctl.OcStatusBadge.BorderBrush = $brushConv.ConvertFrom('#3F3F46')
+                $ctl.LblOcOnly.Foreground      = $brushConv.ConvertFrom('#A1A1AA')
+                $ctl.LblOcOnly.Text            = 'READY'
+                $ctl.TxtAbStatus.Text          = 'Included automatically in 1-Click Optimize'
+            }
             $ctl.BtnSmartOc.IsEnabled = (-not $state.Busy)
             $ctl.BtnRevertOc.IsEnabled = (-not $state.Busy)
         } else {
             $ctl.TxtGpuName.Foreground = $brushConv.ConvertFrom('#F59E0B')
             $ctl.TxtGpuClocks.Text = "$($s.Gpu.Vendor) GPU Detected"
             $ctl.TxtGpuTempPl.Text = "Driver: $($s.Gpu.DriverVersion)"
-            $ctl.TxtOcMatched.Text = "$($s.Gpu.Vendor) GPU - NVIDIA Auto-OC Skipped"
-            $ctl.TxtOcCurve.Text = "Safe Guard Active (NVIDIA GPUs Only)"
-            $ctl.TxtOcNote.Text = "AMD Radeon & Intel GPUs are automatically avoided to prevent incompatible profiles. All Windows 11 & CS2 tweaks still work 100%!"
-            $ctl.TxtAbStatus.Text = "Afterburner Auto-OC disabled for non-NVIDIA GPU"
+            $ctl.TxtOcMatched.Text = "$($s.Gpu.Vendor) GPU Detected"
+            $ctl.TxtOcCurve.Text = "NVIDIA Auto-OC Safely Skipped"
+            $ctl.TxtOcNote.Text = "All Windows 11, CS2 & Network tweaks still apply 100%"
+            $ctl.TxtAbStatus.Text = "Safe guard active (NVIDIA GPUs only)"
+            $ctl.OcStatusBadge.Background  = $brushConv.ConvertFrom('#451A03')
+            $ctl.OcStatusBadge.BorderBrush = $brushConv.ConvertFrom('#F59E0B')
+            $ctl.LblOcOnly.Foreground      = $brushConv.ConvertFrom('#FBBF24')
+            $ctl.LblOcOnly.Text            = 'SKIPPED'
             $ctl.BtnSmartOc.IsEnabled = $false
             $ctl.BtnRevertOc.IsEnabled = $false
         }
@@ -3948,6 +4054,11 @@ function Start-WinCS2LabGui {
                 }
             }
         }
+        if ($s.Checklist) {
+            $audLbl = if ($script:UiLang -eq 'es') { & $u 'Auditor\u00EDa Windows 11' } else { 'Windows 11 Audit' }
+            $ctl.BtnTabAudit.Content = "$audLbl ($($s.Checklist.Count))"
+        }
+        & $syncButtonStates
     }
 
     $triggerScan = {
@@ -3998,7 +4109,10 @@ function Start-WinCS2LabGui {
     $ctl.BtnOpenUninstall.Add_Click({
         try { Start-Process 'ms-settings:appsfeatures' } catch {}
     })
-    $ctl.BtnRescan.Add_Click({ & $triggerScan })
+    $ctl.BtnRescan.Add_Click({
+        $state.LastActionTag = 'Rescan'
+        & $triggerScan
+    })
 
     $ctl.BtnCustomize.Add_Click({
         $cReader = New-Object System.Xml.XmlNodeReader ([xml]$script:CustomizeXaml)
@@ -4073,9 +4187,8 @@ function Start-WinCS2LabGui {
         })
         $dlg.FindName('BtnSaveCustomize').Add_Click({
             foreach ($k in $map.Keys) { $selectedOptions[$k] = [bool]$map[$k].IsChecked }
-            $cnt = @($selectedOptions.Values | Where-Object { $_ -eq $true }).Count
-            $cLbl = if ($script:UiLang -eq 'es') { 'Personalizar' } else { 'Customize' }
-            $ctl.BtnCustomize.Content = "$cLbl ($cnt/$($selectedOptions.Count))"
+            $doneActions['Customize'] = $true
+            & $syncButtonStates
             $dlg.DialogResult = $true
             $dlg.Close()
         })
@@ -4084,6 +4197,7 @@ function Start-WinCS2LabGui {
 
     $ctl.BtnOptimizeAll.Add_Click({
         if (-not (& $ensureAdminOrElevate)) { return }
+        $state.LastActionTag = 'OptimizeAll'
         $optCopy = @{}
         foreach ($k in $selectedOptions.Keys) { $optCopy[$k] = [bool]$selectedOptions[$k] }
         & $runInBackground 'Applying 1-Click Windows 11 CS2 Optimizations...' {
@@ -4097,7 +4211,8 @@ function Start-WinCS2LabGui {
 
     $ctl.BtnSmartOc.Add_Click({
         if (-not (& $ensureAdminOrElevate)) { return }
-        & $runInBackground 'Running Intelligent NVIDIA Auto-OC (installing Afterburner if missing)...' {
+        $state.LastActionTag = 'SmartOc'
+        & $runInBackground 'Applying Native Persistent NVIDIA Auto-OC (Zero Afterburner)...' {
             param($st)
             $res = Invoke-SmartNvidiaOverclockAction -PersistAtLogon $true -LogQueue $st.LogQueue
             $st.Snapshot = Get-SystemAuditSnapshot
@@ -4108,6 +4223,7 @@ function Start-WinCS2LabGui {
 
     $ctl.BtnRevertOc.Add_Click({
         if (-not (& $ensureAdminOrElevate)) { return }
+        $state.LastActionTag = 'RevertOc'
         & $runInBackground 'Reverting NVIDIA GPU to 100% Stock...' {
             param($st)
             $res = Invoke-RevertNvidiaOverclockAction -LogQueue $st.LogQueue
@@ -4126,6 +4242,7 @@ function Start-WinCS2LabGui {
             [Windows.MessageBoxImage]::Question
         )
         if ($ans -ne [Windows.MessageBoxResult]::Yes) { return }
+        $state.LastActionTag = 'RevertAll'
         & $runInBackground 'Reverting all settings to original baseline...' {
             param($st)
             $res = Invoke-FactoryRevertAction -LogQueue $st.LogQueue
@@ -4136,6 +4253,7 @@ function Start-WinCS2LabGui {
     })
 
     $ctl.BtnSteamAffinity.Add_Click({
+        $state.LastActionTag = 'SteamAffinity'
         & $runInBackground 'Restarting Steam cleanly without Core 0...' {
             param($st)
             $st.StatusMsg = Invoke-LaunchSteamNoCore0Action -LogQueue $st.LogQueue
@@ -4143,6 +4261,7 @@ function Start-WinCS2LabGui {
     })
 
     $ctl.BtnMatchMode.Add_Click({
+        $state.LastActionTag = 'MatchMode'
         & $runInBackground 'Running CS2 Match Mode (freeing RAM & trimming idle apps)...' {
             param($st)
             $res = Invoke-MatchModeAction -LogQueue $st.LogQueue
@@ -4153,6 +4272,7 @@ function Start-WinCS2LabGui {
     })
 
     $ctl.BtnCleanCaches.Add_Click({
+        $state.LastActionTag = 'CleanCaches'
         & $runInBackground 'Cleaning GPU shader & temporary caches...' {
             param($st)
             $st.StatusMsg = Invoke-CleanCachesAction -LogQueue $st.LogQueue
@@ -4166,6 +4286,8 @@ function Start-WinCS2LabGui {
             Set-Content -Path (Join-Path $wjlDir 'lang.txt') -Value $script:UiLang -Encoding ASCII -Force -ErrorAction SilentlyContinue
             Start-Process -FilePath 'powershell.exe' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"irm https://raw.githubusercontent.com/WinOptimusPrime/WinJitterLab/main/WinJitterLab.ps1 | iex`""
             $state.StatusMsg = if ($script:UiLang -eq 'es') { 'Abriendo WinJitterLab (Telemetria 60Hz y Bufferbloat)...' } else { 'Launching companion tool WinJitterLab (60Hz Ping & Bufferbloat)...' }
+            $doneActions['OpenJitterLab'] = $true
+            & $syncButtonStates
         } catch {}
     })
 
@@ -4200,6 +4322,16 @@ function Start-WinCS2LabGui {
                 $state.ActivePs = $null
                 $state.ActiveAr = $null
                 $state.Busy = $false
+                $tagDone = [string]$state.LastActionTag
+                $state.LastActionTag = ''
+                if ($tagDone -and ($state.StatusMsg -notmatch '^\[(ERROR|ADMIN REQUIRED)\]')) {
+                    $doneActions[$tagDone] = $true
+                    if ($tagDone -eq 'OptimizeAll') { $doneActions['RevertAll'] = $false; $doneActions['RevertOc'] = $false }
+                    if ($tagDone -eq 'RevertAll')   { $doneActions['OptimizeAll'] = $false; $doneActions['SmartOc'] = $false; $doneActions['RevertOc'] = $false }
+                    if ($tagDone -eq 'SmartOc')     { $doneActions['RevertOc'] = $false; $doneActions['RevertAll'] = $false }
+                    if ($tagDone -eq 'RevertOc')    { $doneActions['SmartOc'] = $false }
+                    & $syncButtonStates
+                }
             }
         }
 
