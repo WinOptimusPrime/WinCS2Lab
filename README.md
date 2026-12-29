@@ -4,12 +4,12 @@
 
 **Enthusiast Windows 11 CS2 Fine-Tuning, Low-Jitter Network & Smart NVIDIA Auto-OC Suite**
 
-[![Version](https://img.shields.io/badge/version-v1.8.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
+[![Version](https://img.shields.io/badge/version-v1.9.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
 [![Platform](https://img.shields.io/badge/Windows_11-PowerShell_5.1%2B-18181B?style=flat-square&logo=windows11&logoColor=white)](https://winoptimusprime.github.io/WinCS2Lab/)
 [![Anti-Cheat](https://img.shields.io/badge/FACEIT_%7C_VAC_%7C_Vanguard-100%25_Safe-10B981?style=flat-square)](#safety--anti-cheat-guarantees)
 [![License](https://img.shields.io/badge/License-MIT-27272A?style=flat-square)](LICENSE)
 
-**[Launch Installer Website](https://winoptimusprime.github.io/WinCS2Lab/)** &nbsp;&middot;&nbsp; **[Inspect Source Code](WinCS2Lab.ps1)** &nbsp;&middot;&nbsp; **[WinJitterLab (Bufferbloat Tester)](https://github.com/WinOptimusPrime/WinJitterLab)**
+**[Launch Installer Website](https://winoptimusprime.github.io/WinCS2Lab/)** &nbsp;&middot;&nbsp; **[Inspect Source Code](WinCS2Lab.ps1)** &nbsp;&middot;&nbsp; **[WinJitterLab (Network &amp; Ping Plots)](https://winoptimusprime.github.io/WinJitterLab/)**
 
 </div>
 
@@ -39,12 +39,13 @@ Let's be completely upfront about what to expect:
 
 | Category | Expected Impact | Honest Explanation & Trade-Off |
 | :--- | :--- | :--- |
-| **Live FPS-Drain App Scanner (RGB / Overlays / AV / Clippers)** | **Up to +10–25% P1 FPS (on bloated PCs)** | Flags running & installed FPS killers (`Overwolf`, `Medal`, `Armoury Crate`, `iCUE`, `Discord Overlay`, `Wallpaper Engine`, `Norton/McAfee`, etc.) with estimated `%` drain + 1-click shortcut to Windows Uninstall Apps. Never auto-uninstalls user apps. |
+| **Penalty Software Audit (RGB / Overlays / AV / Clippers)** | **Up to +10–25% P1 FPS (on bloated PCs)** | Appears **only if you have installed penalty software** (`Overwolf`, `Medal`, `Armoury Crate`, `iCUE`, `Discord`, `Wallpaper Engine`, `Norton/McAfee`, etc.), showing each app's estimated `%` drain + 1-click shortcut to Windows Uninstall Apps. Never auto-uninstalls user apps. |
 | **Smart NVIDIA Stock-Voltage Auto-OC** | **High (+4–8% GPU FPS)** | Real hardware clock/memory headroom when GPU-bound, then closes MSI Afterburner immediately (0% background polling). Skips AMD/Intel safely. |
 | **Sensor-Polling Guard & Match Mode** | **Moderate (1% Lows / Stutters)** | Stopping background hardware polling (`HWiNFO`, `RTSS`, `Afterburner`, `Overwolf`, `iCUE`) and heavy browsers removes real PCIe/SMBus frametime hitches. |
 | **Display MPO ON, Flip-Model, Raw Mouse & Balanced Power Plan** | **Real Hygiene / Anti-Stutter** | Fixes common misconfigurations (like broken "Ultimate Performance" plans on AMD X3D / Intel Hybrid CPUs, Pointer Precision acceleration, Game DVR, or disabled MPO). |
 | **Safe Services, Scheduled Tasks & Debloat** | **Small / Consistency** | Won't raise average FPS; prevents random mid-match background telemetry/update CPU wakes and saves ~50–150 MB RAM. |
 | **Low-Jitter NIC (`TX=512`, IntMod/EEE Off) & Safe Win11 `BBRv2`** | **Small / Sub-ms Consistency** | Cuts ~0.2–1.0 ms NIC coalescing jitter (tiny CPU interrupt trade-off on 1G loads). `BBRv2` tames *background TCP traffic* (CS2 itself uses UDP), with 6 loopback tests & auto-rollback. |
+| **Opt-In 1.0 Gbps Full Duplex Link Negotiation** *(Unchecked by default)* | **Loaded Bufferbloat Only (ISP-Specific)** | Only for **2.5GbE+ NICs on ~1 Gbps over-provisioned fiber plans** where >1G bursts hit the ISP BNG policer (+20–35 ms loaded download bloat). **Zero effect on unloaded ping**; leave unchecked on true >1 Gbps plans or SQM/CAKE routers. |
 | **`DisablePagingExecutive`, `Prefetch=0`, `MMCSS`, `AFD=1500`, `TcpAckFrequency`, `TCPNoDelay`, `GlobalTimer`, `PowerThrottling`, `NoCore0`** | **Low / Minimal / PC-Dependent** | Kept for enthusiast completeness & edge cases (clearly commented in code and toggleable in **Customize**). Modern Windows 11 handles most of these well already, and CS2 uses UDP (`<1024 B`), so don't expect dramatic gains from these alone — benchmark on your own PC! |
 
 **What we deliberately NEVER touch (Anti-Breakage Policy):** Never disables VBS, HVCI (Memory Integrity), Secure Boot, TPM 2.0, Windows Defender Real-Time Protection, Windows 11 MPO, Store/Xbox/OneDrive, or audio devices.
@@ -69,6 +70,7 @@ Let's be completely upfront about what to expect:
       <ul>
         <li>Disables Windows Mouse Acceleration (<code>Pointer Precision OFF</code>) &amp; StickyKeys / FilterKeys mid-clutch popups</li>
         <li>Keeps Windows 11 <strong>MPO</strong> ON, removes <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code>, enables DirectX Flip-Model &amp; CS2 High-Performance GPU</li>
+        <li><strong>Steam Client Low-Overhead Tuning:</strong> Disables Steam WebView GPU acceleration (<code>GPUAccelWebViewsV3=0</code>), H.264 hardware decoding (<code>H264HWAccel=0</code>), smooth scrolling &amp; extra overlay scaling so <code>steamwebhelper.exe</code> stops stealing GPU/DWM cycles while keeping Shift+Tab &amp; invites working</li>
         <li><strong>Win11 Footprint Reduction (Win11Debloat-class):</strong> Disables Background UWP Apps, Startup Serialization Delay, Explorer Background Preloading, Fast Startup (Hiberboot), Storage Sense scans, Windows Suggestions/Lockscreen Tips/Toast ads, Telemetry, Windows/Notepad/Paint AI &amp; Recall, and Edge Startup Boost &amp; Background Mode (preserves Edge passwords, Chrome &amp; Clipboard History)</li>
         <li>Removes <strong>21 safe consumer bloat apps</strong> &amp; Recall (<strong>never touches</strong> Store, Xbox, OneDrive, Outlook, Photos, Snipping Tool, Printers, Local Search, or Hello)</li>
       </ul>
@@ -90,6 +92,7 @@ Let's be completely upfront about what to expect:
         <li><strong>100% Network Parity with WinJitterLab:</strong> Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, Power Saving, LSOv2, RSC, ARP/NS Offload, Wake-on-LAN, Priority/VLAN (when unused), OS Power Management &amp; <code>ms_pacer</code> while keeping HW Checksums ON</li>
         <li>Sets optimal <code>TX=512 / RX=512</code>, NIC <strong>MSI-X Mode &amp; High IRQ Priority</strong>, <code>PowerDownPll=0</code>, <code>PnPCapabilities=24</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS</li>
         <li><strong>Safe BBRv2 + Kernel Pacing (<code>always</code>):</strong> Disables IPv4/IPv6 <code>loopbacklargemtu</code> first, runs <strong>6 live loopback stress tests</strong>, and auto-rolls back to CUBIC if anything fails</li>
+        <li><strong>Opt-In 1.0 Gbps Link Negotiation (Unchecked by Default):</strong> Available in <strong>Customize</strong> strictly for 2.5GbE+ NICs on ~1 Gbps over-provisioned ISP plans to keep background downloads below the ISP BNG shaper (zero effect on unloaded ping; automatically skipped on &le;1G NICs)</li>
       </ul>
     </td>
   </tr>
