@@ -1745,8 +1745,17 @@ function Save-BaselineOnce([object]$LogQueue = $null) {
         }
     }
 
+    # Backup original NVIDIA DRS profile database once (before any cs2.exe DRS edit)
+    $drsBakDir = Join-Path $dataDir 'nvidia_drs_backup'
+    if (-not (Test-Path $drsBakDir) -and (Test-Path 'C:\ProgramData\NVIDIA Corporation\Drs')) {
+        New-Item -Path $drsBakDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
+        Copy-Item 'C:\ProgramData\NVIDIA Corporation\Drs\nvdrsdb*.bin' -Destination $drsBakDir -Force -ErrorAction SilentlyContinue
+    }
+
     $backup | ConvertTo-Json -Depth 6 | Set-Content -Path $bakPath -Encoding UTF8
-    Write-AppLog "Saved original baseline backup to $bakPath" $LogQueue
+    # Lock as Read-Only so repeated 1-Click Optimize or Factory Revert clicks can NEVER overwrite the user's true pre-tool baseline
+    try { [System.IO.File]::SetAttributes($bakPath, [System.IO.FileAttributes]::ReadOnly) } catch {}
+    Write-AppLog "[LOCKED] Saved immutable original pre-tool baseline snapshot to $bakPath (never overwritten)." $LogQueue
     return $bakPath
 }
 
@@ -2912,6 +2921,9 @@ function Invoke-SmartNvidiaOverclockAction {
     Write-AppLog "Matched Profile [$($prof.MatchedModel)]: +$($prof.CoreMHz) MHz Core | +$($prof.MemMHz) MHz Mem | $($prof.PowerLimit)% PL (Stock Voltage)" $LogQueue
     Write-AppLog "Note: $($prof.Note)" $LogQueue
 
+    # Always lock original pre-tool baseline before applying GPU OC if not already captured
+    $null = Save-BaselineOnce -LogQueue $LogQueue
+
     # Always ensure MSI Afterburner & RTSS are NOT running and NEVER auto-start with Windows
     Clear-AfterburnerAutoStart
 
@@ -4064,9 +4076,22 @@ function Start-WinCS2LabGui {
     $triggerScan = {
         & $runInBackground 'Scanning hardware, GPU OC match, and Windows 11 CS2 state...' {
             param($st)
+            # Capture & lock the user's pristine pre-tool baseline automatically on first Admin launch (write-once, ReadOnly forever)
+            $bakFile = Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'baseline_backup.json'
+            if ((Test-IsAdmin) -and -not (Test-Path $bakFile)) {
+                $null = Save-BaselineOnce -LogQueue $st.LogQueue
+            }
             $st.Snapshot = Get-SystemAuditSnapshot
             $st.SnapDirty = $true
-            $st.StatusMsg = "Ready. Backup: $(if ($st.Snapshot.HasBackup) { 'Saved (Factory Revert available)' } else { 'Will auto-save before first change' })"
+            $bakInfo = if ($st.Snapshot.HasBackup) {
+                $dtStr = ''
+                try {
+                    $bObj = Get-Content -Path $bakFile -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+                    if ($bObj -and $bObj.SavedAt) { $dtStr = " ($([DateTime]::Parse($bObj.SavedAt).ToString('yyyy-MM-dd HH:mm')))" }
+                } catch {}
+                "Original Pre-Tool Snapshot Locked$dtStr (Factory Revert always restores it)"
+            } else { 'Open as Admin to lock original pre-tool snapshot before any change' }
+            $st.StatusMsg = "Ready. $bakInfo"
         } @($state)
     }
 
@@ -4235,9 +4260,17 @@ function Start-WinCS2LabGui {
 
     $ctl.BtnRevertAll.Add_Click({
         if (-not (& $ensureAdminOrElevate)) { return }
+        $snapDate = ''
+        $bakFileUi = Join-Path $script:DataDir 'baseline_backup.json'
+        if (Test-Path $bakFileUi) {
+            try {
+                $bObjUi = Get-Content -Path $bakFileUi -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+                if ($bObjUi -and $bObjUi.SavedAt) { $snapDate = "`n`nLocked Pre-Tool Snapshot: $([DateTime]::Parse($bObjUi.SavedAt).ToString('yyyy-MM-dd HH:mm'))" }
+            } catch {}
+        }
         $ans = [Windows.MessageBox]::Show(
-            'Restore every modified Windows setting, service, scheduled task, network property, and GPU clock back to your original saved baseline?',
-            'WinCS2Lab - Confirm Factory Revert',
+            "Restore every Windows setting, service, scheduled task, network property, CS2 config, Steam shortcut, and GPU clock back to your ORIGINAL settings captured before WinCS2Lab made any changes?$snapDate`n`n(Your original snapshot stays locked read-only and is never overwritten by repeated optimizations.)",
+            'WinCS2Lab - Confirm Factory Revert to Original Baseline',
             [Windows.MessageBoxButton]::YesNo,
             [Windows.MessageBoxImage]::Question
         )
