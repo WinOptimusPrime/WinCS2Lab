@@ -1,0 +1,9 @@
+# Ignore local backups, logs, and temporary scratch files
+*.log
+*.bak
+baseline_backup.json
+backups/
+logs/
+HOW_TO_PUBLISH.md
+.DS_Store
+Thumbs.db
