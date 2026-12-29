@@ -723,6 +723,13 @@ function Get-SystemAuditSnapshot {
     $pciMsiOk = ($pciMsiTotal -eq 0 -or $pciMsiOn -eq $pciMsiTotal)
     $cs2Vid = Get-Cs2VideoAdvisory -SteamDir $cs2.SteamDir
 
+    # Read-only monitor refresh rate check (flags if Windows Display Settings got reset to 60 Hz on a high-Hz monitor)
+    $hzMax = 0
+    try {
+        $hzVals = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.CurrentRefreshRate -gt 0 } | Select-Object -ExpandProperty CurrentRefreshRate)
+        if ($hzVals.Count -gt 0) { $hzMax = [int]($hzVals | Measure-Object -Maximum).Maximum }
+    } catch {}
+
     # Services & Tasks check (single batched CIM + Task Scheduler query for ~10x faster startup)
     $svcTargets = Get-WinCS2ServiceTargets -WiredOnlyNoWifi ([bool]$nic -and -not $wifiUp)
     $svcMap = @{}
@@ -803,6 +810,11 @@ function Get-SystemAuditSnapshot {
         [PSCustomObject]@{ Category = 'Low-Jitter NIC & UDP URO/USO';  Ok = ($uroOff -and $usoOff -and $pacerOff); Detail = "UDP URO Off:$uroOff | USO Off:$usoOff | ms_pacer Off:$pacerOff" },
         [PSCustomObject]@{ Category = 'Safe Win11 BBRv2 + Loopback';   Ok = ($cong -eq 'BBR2' -and $v4Lb -and $v6Lb); Detail = "TCP:$cong | IPv4/v6 LoopbackLargeMTU Off:$($v4Lb -and $v6Lb)" }
     )
+    if ($hzMax -gt 0) {
+        $hzOk = ($hzMax -gt 65)
+        $hzDet = if ($hzOk) { "$hzMax Hz active (High-Refresh Display OK - read-only check)" } else { "$hzMax Hz detected (Check Windows Advanced Display settings if your monitor supports 144Hz+)" }
+        $checklist += [PSCustomObject]@{ Category = 'Display Refresh Rate (Hz)'; Ok = $hzOk; Detail = $hzDet }
+    }
     if ($cs2Vid -and $cs2Vid.Found) {
         $checklist += [PSCustomObject]@{ Category = 'CS2 Video Config (Read-Only)'; Ok = $cs2Vid.Ok; Detail = $cs2Vid.Detail }
     }
