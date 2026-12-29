@@ -1,0 +1,2152 @@
+﻿<#
+.SYNOPSIS
+    WinCS2Lab v1.0.0 - All-in-One Windows 11 CS2 FPS, Latency & Smart NVIDIA Auto-OC Suite
+    Run directly from PowerShell (Administrator recommended):
+        irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
+
+.DESCRIPTION
+    Single-file, zero-dependency, anti-cheat-safe Windows 11 optimization suite built for
+    Counter-Strike 2 & FACEIT. Launches a dark-mode WPF desktop dashboard by default.
+
+    Includes:
+      - Auto-hardware & CS2 discovery (CPU/X3D/Hybrid, GPU, RAM, NVMe, Steam/cs2.exe, Ethernet NIC)
+      - 1-Click Full CS2 Optimize:
+          * CPU-intelligent Power Plan (native Balanced for AMD Ryzen/X3D & Intel Hybrid)
+          * NVMe / Disk / AHCI / Wake Timers / PCIe ASPM / USB Selective Suspend & Hub Power Saving OFF
+          * Display MPO ON, CS2 Fullscreen AppCompat cleanup, DirectX Flip-Model & High-Perf GPU
+          * Game Mode ON, Game Bar & DVR OFF, MenuShowDelay=0, CDM & GoogleUpdater cleanup
+          * RAM & Kernel (DisablePagingExecutive, MMAgent/MemoryCompression, EnablePrefetcher=0)
+          * GlobalTimerResolutionRequests=1, PowerThrottlingOff=1, MMCSS Games priority, HD Audio MSI Mode
+          * 21 safe non-essential services + 43 verified periodic telemetry/CPU-spike scheduled tasks
+          * Targeted Windows Defender exclusions for CS2 & FACEIT (Real-Time Protection stays 100% ON)
+          * NVIDIA DRS CS2 profile (Prefer Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off)
+          * Optional safe disable of unused NVIDIA HDMI/DP Audio (only if another audio output is active)
+          * Low-Jitter Ethernet NIC profile + OS UDP URO/USO OFF + AFD 1500 + Safe Win11 BBRv2
+            with IPv4/IPv6 loopbacklargemtu=disable + 6 live loopback stress tests & auto-rollback
+      - 1-Click Intelligent NVIDIA GPU Auto-Overclock (strictly NVIDIA; skips AMD/Intel GPUs):
+          * Auto-matches safe stock-voltage CS2 OC curve for 30+ RTX 50 / 40 / 30 / 20 / GTX 16 & Laptop GPUs
+          * Auto-installs MSI Afterburner silently via winget if missing (0% background polling after apply)
+          * Dynamically builds exact PCI profile .cfg, applies Profile1, closes Afterburner, optional logon task
+      - Built-in Match-Day Utilities: Launch Steam No-Core-0, CS2 Match Mode, Clean Shader & Temp Caches
+      - Automatic System Restore Point + JSON baseline backup + 1-Click Full Factory Revert
+
+.NOTES
+    License: MIT
+    Compatibility: Windows 11 / Windows 10 (PowerShell 5.1 & PowerShell 7+)
+    Anti-Cheat Safe: Preserves VBS, HVCI, Secure Boot, TPM 2.0, Defender RTP, FACEIT AC, VAC, Vanguard.
+#>
+
+[CmdletBinding()]
+param(
+    [switch]$AuditOnly,
+    [switch]$ApplyAll,
+    [switch]$ApplyGpuOC,
+    [switch]$Revert,
+    [switch]$TestGuiLoad
+)
+
+$ErrorActionPreference = 'Continue'
+$script:Version    = '1.0.0'
+$script:DataDir    = Join-Path $env:USERPROFILE 'WinCS2Lab'
+$script:BackupPath = Join-Path $script:DataDir 'baseline_backup.json'
+$script:DrsBakDir  = Join-Path $script:DataDir 'nvidia_drs_backup'
+$script:LogPath    = Join-Path $script:DataDir 'wincs2lab.log'
+$script:OcTaskName = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
+
+if (-not (Test-Path $script:DataDir)) {
+    New-Item -Path $script:DataDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
+}
+
+#region --- Target Definitions (Services & Periodic CPU-Spike Scheduled Tasks) ---
+
+function Get-WinCS2ServiceTargets([bool]$WiredOnlyNoWifi) {
+    $targets = [ordered]@{
+        'SysMain'                   = 'Disabled'
+        'DusmSvc'                   = 'Disabled'
+        'DPS'                       = 'Disabled'
+        'WdiSystemHost'             = 'Disabled'
+        'PcaSvc'                    = 'Disabled'
+        'InventorySvc'              = 'Disabled'
+        'TrkWks'                    = 'Disabled'
+        'whesvc'                    = 'Disabled'
+        'DisplayEnhancementService' = 'Disabled'
+        'SSDPSRV'                   = 'Disabled'
+        'lmhosts'                   = 'Disabled'
+        'StiSvc'                    = 'Manual'
+        'edgeupdate'                = 'Manual'
+        'WpnService'                = 'Manual'
+        'DsSvc'                     = 'Manual'
+        'ShellHWDetection'          = 'Manual'
+        'RasMan'                    = 'Manual'
+        'SstpSvc'                   = 'Manual'
+        'LanmanServer'              = 'Manual'
+    }
+    if ($WiredOnlyNoWifi) {
+        $targets['WlanSvc'] = 'Manual'
+        $targets['RmSvc']   = 'Manual'
+    }
+    return $targets
+}
+
+function Get-WinCS2TaskTargets {
+    return @(
+        @{ Path = '\Microsoft\Windows\Application Experience\'; Name = 'MareBackup' },
+        @{ Path = '\Microsoft\Windows\Application Experience\'; Name = 'PcaPatchDbTask' },
+        @{ Path = '\Microsoft\Windows\Application Experience\'; Name = 'SdbinstMergeDbTask' },
+        @{ Path = '\Microsoft\Windows\CloudExperienceHost\';    Name = 'CreateObjectTask' },
+        @{ Path = '\Microsoft\Windows\Diagnosis\';              Name = 'RecommendedTroubleshootingScanner' },
+        @{ Path = '\Microsoft\Windows\Diagnosis\';              Name = 'Scheduled' },
+        @{ Path = '\Microsoft\Windows\Diagnosis\';              Name = 'UnexpectedCodepath' },
+        @{ Path = '\Microsoft\Windows\Feedback\Siuf\';          Name = 'DmClient' },
+        @{ Path = '\Microsoft\Windows\Feedback\Siuf\';          Name = 'DmClientOnScenarioDownload' },
+        @{ Path = '\Microsoft\Windows\Maps\';                   Name = 'MapsToastTask' },
+        @{ Path = '\Microsoft\Windows\Windows Error Reporting\';Name = 'QueueReporting' },
+        @{ Path = '\Microsoft\XblGameSave\';                    Name = 'XblGameSaveTask' },
+        @{ Path = '\Microsoft\Windows\Flighting\FeatureConfig\'; Name = 'GovernedFeatureUsageProcessing' },
+        @{ Path = '\Microsoft\Windows\Flighting\FeatureConfig\'; Name = 'ReconcileFeatures' },
+        @{ Path = '\Microsoft\Windows\Flighting\FeatureConfig\'; Name = 'SafeguardsReconciliation' },
+        @{ Path = '\Microsoft\Windows\Flighting\FeatureConfig\'; Name = 'UsageDataFlushing' },
+        @{ Path = '\Microsoft\Windows\Flighting\FeatureConfig\'; Name = 'UsageDataReceiver' },
+        @{ Path = '\Microsoft\Windows\Flighting\FeatureConfig\'; Name = 'UsageDataReporting' },
+        @{ Path = '\Microsoft\Windows\Flighting\OneSettings\';   Name = 'RefreshCache' },
+        @{ Path = '\Microsoft\Windows\Sustainability\';          Name = 'PowerGridForecastTask' },
+        @{ Path = '\Microsoft\Windows\Sustainability\';          Name = 'SustainabilityTelemetry' },
+        @{ Path = '\Microsoft\Windows\Maintenance\';             Name = 'WinSAT' },
+        @{ Path = '\Microsoft\Windows\Power Efficiency Diagnostics\'; Name = 'AnalyzeSystem' },
+        @{ Path = '\Microsoft\Windows\DiskFootprint\';           Name = 'Diagnostics' },
+        @{ Path = '\Microsoft\Windows\DiskFootprint\';           Name = 'StorageSense' },
+        @{ Path = '\Microsoft\Windows\Data Integrity Scan\';     Name = 'Data Integrity Check And Scan' },
+        @{ Path = '\Microsoft\Windows\Data Integrity Scan\';     Name = 'Data Integrity Scan' },
+        @{ Path = '\Microsoft\Windows\Chkdsk\';                  Name = 'ProactiveScan' },
+        @{ Path = '\Microsoft\Windows\Device Information\';      Name = 'Device' },
+        @{ Path = '\Microsoft\Windows\Device Information\';      Name = 'Device User' },
+        @{ Path = '\Microsoft\Windows\ConsentUX\UnifiedConsent\'; Name = 'UnifiedConsentSyncTask' },
+        @{ Path = '\Microsoft\Windows\AccountHealth\';           Name = 'RecoverabilityToastTask' },
+        @{ Path = '\Microsoft\Windows\InstallService\';          Name = 'ScanForUpdates' },
+        @{ Path = '\Microsoft\Windows\InstallService\';          Name = 'ScanForUpdatesAsUser' },
+        @{ Path = '\Microsoft\Windows\ApplicationData\';         Name = 'appuriverifierdaily' },
+        @{ Path = '\Microsoft\Windows\ApplicationData\';         Name = 'DsSvcCleanup' },
+        @{ Path = '\Microsoft\Windows\MemoryDiagnostic\';        Name = 'ProcessMemoryDiagnosticEvents' },
+        @{ Path = '\Microsoft\Windows\Shell\';                   Name = 'IndexerAutomaticMaintenance' },
+        @{ Path = '\Microsoft\Windows\AppListBackup\';           Name = 'Backup' },
+        @{ Path = '\Microsoft\Windows\AppListBackup\';           Name = 'BackupNonMaintenance' },
+        @{ Path = '\Microsoft\Windows\CloudRestore\';            Name = 'Backup' },
+        @{ Path = '\Microsoft\Windows\Work Folders\';            Name = 'Work Folders Logon Synchronization' },
+        @{ Path = '\Microsoft\Windows\Work Folders\';            Name = 'Work Folders Maintenance Work' }
+    )
+}
+
+#endregion
+
+#region --- Core Detection & Intelligent NVIDIA OC Database ---
+
+function Test-IsAdmin {
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $p  = New-Object Security.Principal.WindowsPrincipal($id)
+    return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Write-AppLog([string]$Message, [object]$LogQueue = $null) {
+    $line = "[$(Get-Date -Format 'HH:mm:ss')] $Message"
+    try { Add-Content -Path (Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'wincs2lab.log') -Value $line -ErrorAction SilentlyContinue } catch {}
+    if ($null -ne $LogQueue) {
+        $LogQueue.Enqueue($line)
+    } else {
+        Write-Host $line
+    }
+}
+
+function Get-SteamAndCs2Paths {
+    $steamPath = $null
+    foreach ($rp in @('HKCU:\Software\Valve\Steam', 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam', 'HKLM:\SOFTWARE\Valve\Steam')) {
+        if (Test-Path $rp) {
+            $val = (Get-ItemProperty $rp -ErrorAction SilentlyContinue).SteamPath
+            if (-not $val) { $val = (Get-ItemProperty $rp -ErrorAction SilentlyContinue).InstallPath }
+            if ($val) {
+                $norm = $val.Replace('/', '\').TrimEnd('\')
+                if (Test-Path $norm) { $steamPath = $norm; break }
+            }
+        }
+    }
+    if (-not $steamPath -and (Test-Path 'C:\Program Files (x86)\Steam')) {
+        $steamPath = 'C:\Program Files (x86)\Steam'
+    }
+
+    $steamExe = if ($steamPath -and (Test-Path (Join-Path $steamPath 'steam.exe'))) { Join-Path $steamPath 'steam.exe' } else { $null }
+    $cs2Dir   = $null
+    $cs2Exe   = $null
+
+    if ($steamPath) {
+        $libs = New-Object System.Collections.Generic.List[string]
+        $libs.Add($steamPath)
+        $vdf = Join-Path $steamPath 'steamapps\libraryfolders.vdf'
+        if (Test-Path $vdf) {
+            $raw = Get-Content -Path $vdf -Raw -ErrorAction SilentlyContinue
+            foreach ($m in [regex]::Matches($raw, '"path"\s+"([^"]+)"')) {
+                $p = $m.Groups[1].Value.Replace('\\', '\').TrimEnd('\')
+                if ((Test-Path $p) -and -not $libs.Contains($p)) { $libs.Add($p) }
+            }
+        }
+        foreach ($lib in $libs) {
+            $candDir = Join-Path $lib 'steamapps\common\Counter-Strike Global Offensive'
+            $candExe = Join-Path $candDir 'game\bin\win64\cs2.exe'
+            if (Test-Path $candExe) {
+                $cs2Dir = $candDir
+                $cs2Exe = $candExe
+                break
+            }
+        }
+    }
+
+    return [PSCustomObject]@{
+        SteamDir = $steamPath
+        SteamExe = $steamExe
+        Cs2Dir   = $cs2Dir
+        Cs2Exe   = $cs2Exe
+    }
+}
+
+function Get-ActiveEthernetAdapter {
+    $upNics = Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' }
+    if (-not $upNics) {
+        $upNics = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' }
+    }
+    $wired = $upNics | Where-Object {
+        $_.PhysicalMediaType -match '802\.3|Ethernet' -or
+        ($_.InterfaceDescription -notmatch 'Wi-Fi|Wireless|802\.11|Bluetooth|Virtual|TAP|TUN|WireGuard|ZeroTier|VPN')
+    } | Select-Object -First 1
+    return $wired
+}
+
+function Test-WifiIsActive {
+    $wifi = Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object {
+        $_.Status -eq 'Up' -and ($_.PhysicalMediaType -match '802\.11|Wireless' -or $_.InterfaceDescription -match 'Wi-Fi|Wireless|802\.11')
+    }
+    return ([bool]$wifi)
+}
+
+function Get-AfterburnerExePath {
+    foreach ($cand in @(
+        'C:\Program Files (x86)\MSI Afterburner\MSIAfterburner.exe',
+        'C:\Program Files\MSI Afterburner\MSIAfterburner.exe'
+    )) {
+        if (Test-Path $cand) { return $cand }
+    }
+    return $null
+}
+
+function Get-NvidiaSmartOcProfile([string]$GpuName) {
+    # Strictly NVIDIA only; returns $null for AMD/Intel
+    if (-not $GpuName -or $GpuName -notmatch 'NVIDIA|GeForce|RTX|GTX') { return $null }
+
+    $isLaptop = ($GpuName -match 'Laptop|Mobile|Max-Q')
+    if ($isLaptop) {
+        if ($GpuName -match 'RTX\s*(50|40)') {
+            return [PSCustomObject]@{ MatchedModel = 'NVIDIA RTX 40/50 Laptop'; CoreMHz = 100; MemMHz = 400; PowerLimit = 100; WingetId = $(if ($GpuName -match 'RTX\s*50') { 'Guru3D.Afterburner.Beta' } else { 'Guru3D.Afterburner' }); Note = 'Thermal-safe mobile curve (stock power limit)' }
+        }
+        return [PSCustomObject]@{ MatchedModel = 'NVIDIA RTX 20/30 Laptop'; CoreMHz = 75; MemMHz = 300; PowerLimit = 100; WingetId = 'Guru3D.Afterburner'; Note = 'Thermal-safe mobile curve (stock power limit)' }
+    }
+
+    # Ordered from most specific model name to least specific (prevent partial match collisions)
+    $profiles = @(
+        # RTX 50 Series (Blackwell - GDDR7)
+        @{ Pattern = 'RTX\s*5090';          Model = 'RTX 5090';          Core = 200; Mem = 1500; PL = 100; Wg = 'Guru3D.Afterburner.Beta'; Note = 'Blackwell GDDR7 (stock 100% PL for 12V-2x6 safety)' },
+        @{ Pattern = 'RTX\s*5080';          Model = 'RTX 5080';          Core = 250; Mem = 1500; PL = 105; Wg = 'Guru3D.Afterburner.Beta'; Note = 'Blackwell GDDR7 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*5070\s*Ti';     Model = 'RTX 5070 Ti';       Core = 250; Mem = 1500; PL = 105; Wg = 'Guru3D.Afterburner.Beta'; Note = 'Blackwell GDDR7 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*5070';          Model = 'RTX 5070';          Core = 225; Mem = 1500; PL = 105; Wg = 'Guru3D.Afterburner.Beta'; Note = 'Blackwell GDDR7 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*5060\s*Ti';     Model = 'RTX 5060 Ti';       Core = 200; Mem = 1200; PL = 105; Wg = 'Guru3D.Afterburner.Beta'; Note = 'Blackwell GDDR7 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*5060';          Model = 'RTX 5060';          Core = 200; Mem = 1200; PL = 105; Wg = 'Guru3D.Afterburner.Beta'; Note = 'Blackwell GDDR7 safe stock-voltage curve' },
+
+        # RTX 40 Series (Ada Lovelace)
+        @{ Pattern = 'RTX\s*4090';          Model = 'RTX 4090';          Core = 150; Mem = 1000; PL = 100; Wg = 'Guru3D.Afterburner';      Note = 'Ada Lovelace (stock 100% PL for 12VHPWR safety)' },
+        @{ Pattern = 'RTX\s*4080\s*SUPER';  Model = 'RTX 4080 SUPER';    Core = 165; Mem = 1100; PL = 103; Wg = 'Guru3D.Afterburner';      Note = 'Ada Lovelace GDDR6X safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*4080';          Model = 'RTX 4080';          Core = 165; Mem = 1100; PL = 103; Wg = 'Guru3D.Afterburner';      Note = 'Ada Lovelace GDDR6X safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*4070\s*Ti\s*SUPER'; Model = 'RTX 4070 Ti SUPER'; Core = 175; Mem = 1200; PL = 102; Wg = 'Guru3D.Afterburner';  Note = 'Ada Lovelace AD103 CS2-verified curve' },
+        @{ Pattern = 'RTX\s*4070\s*Ti';     Model = 'RTX 4070 Ti';       Core = 150; Mem = 1000; PL = 102; Wg = 'Guru3D.Afterburner';      Note = 'Ada Lovelace GDDR6X safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*4070\s*SUPER';  Model = 'RTX 4070 SUPER';    Core = 165; Mem = 1100; PL = 103; Wg = 'Guru3D.Afterburner';      Note = 'Ada Lovelace GDDR6X safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*4070';          Model = 'RTX 4070';          Core = 160; Mem = 1000; PL = 103; Wg = 'Guru3D.Afterburner';      Note = 'Ada Lovelace safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*4060\s*Ti';     Model = 'RTX 4060 Ti';       Core = 150; Mem = 900;  PL = 105; Wg = 'Guru3D.Afterburner';      Note = 'Ada Lovelace GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*4060';          Model = 'RTX 4060';          Core = 150; Mem = 900;  PL = 105; Wg = 'Guru3D.Afterburner';      Note = 'Ada Lovelace GDDR6 safe stock-voltage curve' },
+
+        # RTX 30 Series (Ampere)
+        @{ Pattern = 'RTX\s*3090\s*Ti';     Model = 'RTX 3090 Ti';       Core = 90;  Mem = 600;  PL = 100; Wg = 'Guru3D.Afterburner';      Note = 'Ampere GDDR6X (stock 100% PL for VRAM thermals)' },
+        @{ Pattern = 'RTX\s*3090';          Model = 'RTX 3090';          Core = 90;  Mem = 600;  PL = 100; Wg = 'Guru3D.Afterburner';      Note = 'Ampere GDDR6X (stock 100% PL for VRAM thermals)' },
+        @{ Pattern = 'RTX\s*3080\s*Ti';     Model = 'RTX 3080 Ti';       Core = 100; Mem = 650;  PL = 102; Wg = 'Guru3D.Afterburner';      Note = 'Ampere GDDR6X safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*3080';          Model = 'RTX 3080';          Core = 100; Mem = 650;  PL = 102; Wg = 'Guru3D.Afterburner';      Note = 'Ampere GDDR6X safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*3070\s*Ti';     Model = 'RTX 3070 Ti';       Core = 105; Mem = 750;  PL = 102; Wg = 'Guru3D.Afterburner';      Note = 'Ampere GDDR6X safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*3070';          Model = 'RTX 3070';          Core = 115; Mem = 850;  PL = 103; Wg = 'Guru3D.Afterburner';      Note = 'Ampere GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*3060\s*Ti';     Model = 'RTX 3060 Ti';       Core = 120; Mem = 850;  PL = 103; Wg = 'Guru3D.Afterburner';      Note = 'Ampere GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*3060';          Model = 'RTX 3060';          Core = 125; Mem = 800;  PL = 105; Wg = 'Guru3D.Afterburner';      Note = 'Ampere GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*3050';          Model = 'RTX 3050';          Core = 125; Mem = 800;  PL = 105; Wg = 'Guru3D.Afterburner';      Note = 'Ampere GDDR6 safe stock-voltage curve' },
+
+        # RTX 20 Series (Turing)
+        @{ Pattern = 'RTX\s*2080\s*Ti';     Model = 'RTX 2080 Ti';       Core = 90;  Mem = 650;  PL = 104; Wg = 'Guru3D.Afterburner';      Note = 'Turing GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*2080\s*SUPER';  Model = 'RTX 2080 SUPER';    Core = 90;  Mem = 650;  PL = 104; Wg = 'Guru3D.Afterburner';      Note = 'Turing GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*2080';          Model = 'RTX 2080';          Core = 90;  Mem = 650;  PL = 104; Wg = 'Guru3D.Afterburner';      Note = 'Turing GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*2070\s*SUPER';  Model = 'RTX 2070 SUPER';    Core = 100; Mem = 700;  PL = 104; Wg = 'Guru3D.Afterburner';      Note = 'Turing GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*2070';          Model = 'RTX 2070';          Core = 100; Mem = 700;  PL = 104; Wg = 'Guru3D.Afterburner';      Note = 'Turing GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*2060\s*SUPER';  Model = 'RTX 2060 SUPER';    Core = 105; Mem = 700;  PL = 104; Wg = 'Guru3D.Afterburner';      Note = 'Turing GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'RTX\s*2060';          Model = 'RTX 2060';          Core = 105; Mem = 700;  PL = 104; Wg = 'Guru3D.Afterburner';      Note = 'Turing GDDR6 safe stock-voltage curve' },
+
+        # GTX 16 Series (Turing)
+        @{ Pattern = 'GTX\s*1660\s*Ti';     Model = 'GTX 1660 Ti';       Core = 100; Mem = 600;  PL = 104; Wg = 'Guru3D.Afterburner';      Note = 'Turing GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'GTX\s*1660\s*SUPER';  Model = 'GTX 1660 SUPER';    Core = 100; Mem = 600;  PL = 104; Wg = 'Guru3D.Afterburner';      Note = 'Turing GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'GTX\s*1660';          Model = 'GTX 1660';          Core = 100; Mem = 550;  PL = 104; Wg = 'Guru3D.Afterburner';      Note = 'Turing safe stock-voltage curve' },
+        @{ Pattern = 'GTX\s*1650\s*SUPER';  Model = 'GTX 1650 SUPER';    Core = 100; Mem = 600;  PL = 104; Wg = 'Guru3D.Afterburner';      Note = 'Turing GDDR6 safe stock-voltage curve' },
+        @{ Pattern = 'GTX\s*1650';          Model = 'GTX 1650';          Core = 95;  Mem = 500;  PL = 100; Wg = 'Guru3D.Afterburner';      Note = 'Turing 75W bus-powered safe curve' }
+    )
+
+    foreach ($p in $profiles) {
+        if ($GpuName -match $p.Pattern) {
+            return [PSCustomObject]@{
+                MatchedModel = $p.Model
+                CoreMHz      = $p.Core
+                MemMHz       = $p.Mem
+                PowerLimit   = $p.PL
+                WingetId     = $p.Wg
+                Note         = $p.Note
+            }
+        }
+    }
+
+    # Conservative fallback for any other modern desktop NVIDIA GPU
+    return [PSCustomObject]@{
+        MatchedModel = 'NVIDIA GeForce (Conservative)'
+        CoreMHz      = 90
+        MemMHz       = 500
+        PowerLimit   = 100
+        WingetId     = 'Guru3D.Afterburner'
+        Note         = 'Safe universal NVIDIA stock-voltage curve'
+    }
+}
+
+function Get-NvidiaGpuInfo {
+    $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue)
+    $nvPnp = Get-PnpDevice -Class Display -Status OK -ErrorAction SilentlyContinue |
+        Where-Object { $_.InstanceId -match 'VEN_10DE' } | Select-Object -First 1
+
+    if (-not $nvPnp) {
+        $primary = $gpus | Where-Object { $_.Name -notmatch 'Microsoft Basic' } | Select-Object -First 1
+        $vendor = if ($primary -and $primary.Name -match 'AMD|Radeon') { 'AMD' } elseif ($primary -and $primary.Name -match 'Intel') { 'Intel' } else { 'Other' }
+        return [PSCustomObject]@{
+            IsNvidia         = $false
+            Vendor           = $vendor
+            Name             = if ($primary) { $primary.Name } else { 'Unknown GPU' }
+            DriverVersion    = if ($primary) { $primary.DriverVersion } else { '--' }
+            ProfileFileName  = $null
+            OcProfile        = $null
+            LiveCoreMHz      = '--'
+            LiveMaxCoreMHz   = '--'
+            LiveMemMHz       = '--'
+            LivePowerLimitW  = '--'
+            LiveTempC        = '--'
+            AfterburnerExe   = Get-AfterburnerExePath
+            OcTaskRegistered = [bool](Get-ScheduledTask -TaskName 'WinCS2Lab_Apply_GPU_OC_AtLogon' -ErrorAction SilentlyContinue)
+        }
+    }
+
+    # Build exact MSI Afterburner PCI profile filename dynamically for ANY NVIDIA card
+    $bus  = (Get-PnpDeviceProperty -InstanceId $nvPnp.InstanceId -KeyName 'DEVPKEY_Device_BusNumber' -ErrorAction SilentlyContinue).Data
+    $addr = (Get-PnpDeviceProperty -InstanceId $nvPnp.InstanceId -KeyName 'DEVPKEY_Device_Address' -ErrorAction SilentlyContinue).Data
+    $dev  = if ($null -ne $addr) { ($addr -shr 16) -band 0xFFFF } else { 0 }
+    $fn   = if ($null -ne $addr) { $addr -band 0xFFFF } else { 0 }
+    $pciPart = ($nvPnp.InstanceId -split '\\')[1]
+    $profFileName = if ($pciPart -and $null -ne $bus) { "${pciPart}&BUS_${bus}&DEV_${dev}&FN_${fn}.cfg" } else { $null }
+
+    $nvName = $nvPnp.FriendlyName
+    $driver = '--'
+    $curGr = '--'; $maxGr = '--'; $curMem = '--'; $plW = '--'; $tempC = '--'
+
+    $smiCmd = Get-Command 'nvidia-smi' -ErrorAction SilentlyContinue
+    if ($smiCmd) {
+        $smiOut = & nvidia-smi --query-gpu=name,driver_version,clocks.current.graphics,clocks.max.graphics,clocks.current.memory,power.limit,temperature.gpu --format=csv,noheader,nounits 2>$null | Select-Object -First 1
+        if ($smiOut) {
+            $parts = $smiOut -split ',\s*'
+            if ($parts.Count -ge 7) {
+                $nvName = $parts[0].Trim()
+                $driver = $parts[1].Trim()
+                $curGr  = "$($parts[2].Trim()) MHz"
+                $maxGr  = "$($parts[3].Trim()) MHz"
+                $curMem = "$($parts[4].Trim()) MHz"
+                $plW    = "$($parts[5].Trim()) W"
+                $tempC  = "$($parts[6].Trim()) C"
+            }
+        }
+    }
+
+    $ocProf = Get-NvidiaSmartOcProfile -GpuName $nvName
+
+    return [PSCustomObject]@{
+        IsNvidia         = $true
+        Vendor           = 'NVIDIA'
+        Name             = $nvName
+        DriverVersion    = $driver
+        InstanceId       = $nvPnp.InstanceId
+        ProfileFileName  = $profFileName
+        OcProfile        = $ocProf
+        LiveCoreMHz      = $curGr
+        LiveMaxCoreMHz   = $maxGr
+        LiveMemMHz       = $curMem
+        LivePowerLimitW  = $plW
+        LiveTempC        = $tempC
+        AfterburnerExe   = Get-AfterburnerExePath
+        OcTaskRegistered = [bool](Get-ScheduledTask -TaskName 'WinCS2Lab_Apply_GPU_OC_AtLogon' -ErrorAction SilentlyContinue)
+    }
+}
+
+function Get-SystemAuditSnapshot {
+    $cpu  = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
+    $os   = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+    $gpu  = Get-NvidiaGpuInfo
+    $cs2  = Get-SteamAndCs2Paths
+    $nic  = Get-ActiveEthernetAdapter
+    $wifiUp = Test-WifiIsActive
+    $disks = @(Get-PhysicalDisk -ErrorAction SilentlyContinue)
+    $hasSsd = [bool]($disks | Where-Object { $_.MediaType -match 'SSD|NVMe' -or $_.BusType -eq 'NVMe' })
+    $ramGb = if ($os) { [math]::Round($os.TotalVisibleMemorySize / 1MB, 1) } else { 16.0 }
+    $freeGb = if ($os) { [math]::Round($os.FreePhysicalMemory / 1MB, 1) } else { 0.0 }
+
+    $cpuName = if ($cpu) { $cpu.Name.Trim() } else { 'Unknown CPU' }
+    $cores   = if ($cpu) { [int]$cpu.NumberOfCores } else { 4 }
+    $threads = if ($cpu) { [int]$cpu.NumberOfLogicalProcessors } else { 8 }
+    $isAmd   = ($cpuName -match 'AMD|Ryzen')
+    $isX3D   = ($cpuName -match 'X3D')
+    $isHybridIntel = ($cpuName -match 'Intel' -and $cpuName -match '1[2-5]\d{3}|Core\(TM\)\s*Ultra')
+
+    # Power plan & NVMe/PCIe/USB idle
+    $activePlanLine = (powercfg /getactivescheme 2>$null) -join ''
+    $activePlanGuid = if ($activePlanLine -match '([0-9a-fA-F-]{36})') { $Matches[1].ToLower() } else { '' }
+    $activePlanName = if ($activePlanLine -match '\(([^)]+)\)') { $Matches[1] } else { 'Unknown' }
+    $nvmeQ = (powercfg /qh SCHEME_CURRENT 0012ee47-9041-4b5d-9b77-535fba8b1442 d639518a-e56d-4345-8af2-b9f32fb26109 2>$null | Select-String 'Current AC Power Setting Index') -join ''
+    $aspmQ = (powercfg /qh SCHEME_CURRENT SUB_PCIEXPRESS ASPM 2>$null | Select-String 'Current AC Power Setting Index') -join ''
+    $nvmeZero = ($nvmeQ -match '0x00000000')
+    $aspmZero = ($aspmQ -match '0x00000000')
+
+    # USB power saving check
+    $usbDevs = @(Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue |
+        Where-Object { $_.InstanceName -match 'USB\\ROOT_HUB|HID\\VID_|USB\\VID_' })
+    $usbStillOn = @($usbDevs | Where-Object { $_.Enable -eq $true }).Count
+
+    # Display MPO, DirectX, Game Mode
+    $otm = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' -Name 'OverlayTestMode' -ErrorAction SilentlyContinue
+    $mpoEnabled = ($null -eq $otm)
+    $gb  = Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue
+    $dvr = Get-ItemProperty 'HKCU:\System\GameConfigStore' -ErrorAction SilentlyContinue
+    $dx  = Get-ItemProperty 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' -ErrorAction SilentlyContinue
+    $gameModeOk = ($gb.AllowAutoGameMode -eq 1 -and $gb.AutoGameModeEnabled -eq 1)
+    $flipModelOk = ($dx.DirectXUserGlobalSettings -match 'SwapEffectUpgradeEnable=1')
+    $cs2GpuPrefOk = if ($cs2.Cs2Exe) { ($dx.($cs2.Cs2Exe) -match 'GpuPreference=2') } else { $true }
+
+    # RAM, Kernel, MMCSS, Audio MSI
+    $mmReg   = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' -ErrorAction SilentlyContinue
+    $kernReg = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel' -ErrorAction SilentlyContinue
+    $ptReg   = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' -ErrorAction SilentlyContinue
+    $mmcss   = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' -ErrorAction SilentlyContinue
+    $netThrotOff = ($null -ne $mmcss.NetworkThrottlingIndex -and (([int]$mmcss.NetworkThrottlingIndex) -eq -1 -or ([uint32]$mmcss.NetworkThrottlingIndex) -eq [uint32]4294967295))
+    $ramKernOk = ($kernReg.GlobalTimerResolutionRequests -eq 1 -and $ptReg.PowerThrottlingOff -eq 1 -and $netThrotOff)
+
+    $hdAudioTotal = 0; $hdAudioMsi = 0
+    Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\PCI' -ErrorAction SilentlyContinue | ForEach-Object {
+        foreach ($inst in (Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue)) {
+            $p = Get-ItemProperty $inst.PSPath -ErrorAction SilentlyContinue
+            if ($p.DeviceDesc -match 'High Definition Audio') {
+                $hdAudioTotal++
+                $mp = Join-Path $inst.PSPath 'Device Parameters\Interrupt Management\MessageSignaledInterruptProperties'
+                if ((Get-ItemProperty $mp -Name 'MSISupported' -ErrorAction SilentlyContinue).MSISupported -eq 1) { $hdAudioMsi++ }
+            }
+        }
+    }
+    $audioMsiOk = ($hdAudioTotal -eq 0 -or $hdAudioMsi -eq $hdAudioTotal)
+
+    # Services & Tasks check
+    $svcTargets = Get-WinCS2ServiceTargets -WiredOnlyNoWifi ([bool]$nic -and -not $wifiUp)
+    $svcOkCount = 0
+    foreach ($k in $svcTargets.Keys) {
+        $s = Get-CimInstance Win32_Service -Filter "Name='$k'" -ErrorAction SilentlyContinue
+        if (-not $s -or $s.StartMode -eq $svcTargets[$k]) { $svcOkCount++ }
+    }
+    $taskTargets = Get-WinCS2TaskTargets
+    $taskFound = 0; $taskDisabled = 0
+    foreach ($t in $taskTargets) {
+        $gt = Get-ScheduledTask -TaskPath $t.Path -TaskName $t.Name -ErrorAction SilentlyContinue
+        if ($gt) {
+            $taskFound++
+            if ($gt.State -eq 'Disabled') { $taskDisabled++ }
+        }
+    }
+
+    # Network / BBRv2 / Loopback safety
+    $inet = Get-NetTCPSetting -SettingName 'Internet' -ErrorAction SilentlyContinue
+    $cong = if ($inet) { [string]$inet.CongestionProvider } else { 'Unknown' }
+    $udpGl = (netsh int udp show global 2>$null) -join "`n"
+    $uroOff = ($udpGl -match 'Receive Offload State\s*:\s*disabled')
+    $usoOff = ($udpGl -match 'Send Offload State\s*:\s*disabled')
+    $v4Lb = ((netsh int ipv4 show global 2>$null | Select-String 'Loopback Large Mtu') -join '') -match 'disabled'
+    $v6Lb = ((netsh int ipv6 show global 2>$null | Select-String 'Loopback Large Mtu') -join '') -match 'disabled'
+    $pacerOff = $true
+    if ($nic) {
+        $pc = Get-NetAdapterBinding -Name $nic.Name -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue
+        if ($pc) { $pacerOff = (-not $pc.Enabled) }
+    }
+    $netOk = ($cong -eq 'BBR2' -and $v4Lb -and $v6Lb -and $uroOff -and $usoOff)
+
+    # Anti-cheat & security
+    $dg = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue
+    $vbsOn = ($dg -and $dg.VirtualizationBasedSecurityStatus -eq 2)
+    $mp = Get-MpComputerStatus -ErrorAction SilentlyContinue
+    $defOn = ($mp -and $mp.RealTimeProtectionEnabled)
+    $faceit = Get-CimInstance Win32_Service -Filter "Name='FACEITService' OR Name='FACEIT'" -ErrorAction SilentlyContinue | Select-Object -First 1
+
+    # Compute overall optimization score (0-100%)
+    $checks = @(
+        ($activePlanGuid -eq '381b4222-f694-41f0-9685-ff5bb260df2e' -and $nvmeZero -and $aspmZero),
+        ($usbStillOn -eq 0),
+        ($mpoEnabled -and $flipModelOk -and $cs2GpuPrefOk),
+        ($gameModeOk -and $dvr.GameDVR_Enabled -ne 1),
+        $ramKernOk,
+        $audioMsiOk,
+        ($svcOkCount -ge ($svcTargets.Count - 1)),
+        ($taskFound -eq 0 -or $taskDisabled -ge ($taskFound - 2)),
+        ($uroOff -and $usoOff -and $pacerOff),
+        ($cong -eq 'BBR2' -and $v4Lb -and $v6Lb)
+    )
+    $passed = @($checks | Where-Object { $_ -eq $true }).Count
+    $score  = [int][math]::Round(($passed / $checks.Count) * 100, 0)
+
+    $checklist = @(
+        [PSCustomObject]@{ Category = 'Power Plan, NVMe & PCIe ASPM'; Ok = ($activePlanGuid -eq '381b4222-f694-41f0-9685-ff5bb260df2e' -and $nvmeZero -and $aspmZero); Detail = "$activePlanName | NVMeIdle=0:$nvmeZero | ASPM=0:$aspmZero" },
+        [PSCustomObject]@{ Category = 'USB Hubs & Peripheral Power';   Ok = ($usbStillOn -eq 0); Detail = "$($usbDevs.Count) devices checked, $usbStillOn still power-saving" },
+        [PSCustomObject]@{ Category = 'Display MPO & DX Flip-Model';   Ok = ($mpoEnabled -and $flipModelOk -and $cs2GpuPrefOk); Detail = "MPO:$mpoEnabled | FlipModel:$flipModelOk | CS2 HighPerf:$cs2GpuPrefOk" },
+        [PSCustomObject]@{ Category = 'Game Mode ON & Game DVR OFF';   Ok = ($gameModeOk -and $dvr.GameDVR_Enabled -ne 1); Detail = "GameMode:$gameModeOk | GameDVR_Enabled:$($dvr.GameDVR_Enabled)" },
+        [PSCustomObject]@{ Category = 'Kernel Timer, MMCSS & RAM';     Ok = $ramKernOk; Detail = "GlobalTimer:$($kernReg.GlobalTimerResolutionRequests) | PowerThrotOff:$($ptReg.PowerThrottlingOff) | DisablePagingExec:$($mmReg.DisablePagingExecutive)" },
+        [PSCustomObject]@{ Category = 'HD Audio PCI MSI Mode';         Ok = $audioMsiOk; Detail = "$hdAudioMsi / $hdAudioTotal PCI Audio controllers using MSI" },
+        [PSCustomObject]@{ Category = 'Background Services Trimmed';   Ok = ($svcOkCount -ge ($svcTargets.Count - 1)); Detail = "$svcOkCount / $($svcTargets.Count) safe non-essential services tuned" },
+        [PSCustomObject]@{ Category = 'Telemetry / CPU-Spike Tasks';   Ok = ($taskFound -eq 0 -or $taskDisabled -ge ($taskFound - 2)); Detail = "$taskDisabled / $taskFound periodic background tasks disabled" },
+        [PSCustomObject]@{ Category = 'Low-Jitter NIC & UDP URO/USO';  Ok = ($uroOff -and $usoOff -and $pacerOff); Detail = "UDP URO Off:$uroOff | USO Off:$usoOff | ms_pacer Off:$pacerOff" },
+        [PSCustomObject]@{ Category = 'Safe Win11 BBRv2 + Loopback';   Ok = ($cong -eq 'BBR2' -and $v4Lb -and $v6Lb); Detail = "TCP:$cong | IPv4/v6 LoopbackLargeMTU Off:$($v4Lb -and $v6Lb)" }
+    )
+
+    return [PSCustomObject]@{
+        CpuName          = $cpuName
+        Cores            = $cores
+        Threads          = $threads
+        IsAmd            = $isAmd
+        IsX3D            = $isX3D
+        IsHybridIntel    = $isHybridIntel
+        RamGb            = $ramGb
+        FreeRamGb        = $freeGb
+        HasSsd           = $hasSsd
+        OsCaption        = if ($os) { "$($os.Caption) (Build $($os.BuildNumber))" } else { 'Windows' }
+        Gpu              = $gpu
+        Cs2              = $cs2
+        Nic              = $nic
+        WifiActive       = $wifiUp
+        ActivePlanName   = $activePlanName
+        ActivePlanGuid   = $activePlanGuid
+        Congestion       = $cong
+        LoopbackSafe     = ($v4Lb -and $v6Lb)
+        VbsOn            = $vbsOn
+        DefenderOn       = $defOn
+        FaceitPresent    = [bool]$faceit
+        HasBackup        = (Test-Path (Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'baseline_backup.json'))
+        Score            = $score
+        Checklist        = $checklist
+    }
+}
+
+#endregion
+
+#region --- Network Loopback Safety & NVAPI DRS Helpers ---
+
+function Test-LoopbackTcp([System.Net.IPAddress]$Addr, [int]$SizeBytes) {
+    $listener = $null; $client = $null; $server = $null
+    try {
+        $listener = [System.Net.Sockets.TcpListener]::new($Addr, 0)
+        $listener.Start()
+        $port = $listener.LocalEndpoint.Port
+        $client = [System.Net.Sockets.TcpClient]::new($Addr.AddressFamily)
+        $client.SendTimeout = 2000; $client.ReceiveTimeout = 2000; $client.NoDelay = $true
+        if (-not $client.ConnectAsync($Addr, $port).Wait(2000)) { return $false }
+        $server = $listener.AcceptTcpClient()
+        $server.ReceiveTimeout = 2000; $server.SendTimeout = 2000
+        $payload = New-Object byte[] $SizeBytes
+        for ($i = 0; $i -lt $SizeBytes; $i++) { $payload[$i] = ($i % 251) }
+        $cStream = $client.GetStream(); $sStream = $server.GetStream()
+        $writeTask = $cStream.WriteAsync($payload, 0, $payload.Length)
+        $buf = New-Object byte[] $SizeBytes; $read = 0
+        while ($read -lt $SizeBytes) {
+            $n = $sStream.Read($buf, $read, $SizeBytes - $read)
+            if ($n -le 0) { break }
+            $read += $n
+        }
+        if (-not $writeTask.Wait(2000)) { return $false }
+        return ($read -eq $SizeBytes)
+    } catch { return $false }
+    finally {
+        if ($server)   { $server.Close() }
+        if ($client)   { $client.Close() }
+        if ($listener) { $listener.Stop() }
+    }
+}
+
+function Wait-NicUp([string]$NicName, [int]$TimeoutSeconds = 15) {
+    for ($i = 0; $i -lt ($TimeoutSeconds * 2); $i++) {
+        Start-Sleep -Milliseconds 500
+        $a = Get-NetAdapter -Name $NicName -ErrorAction SilentlyContinue
+        if ($a -and $a.Status -eq 'Up') { return $true }
+    }
+    return $false
+}
+
+function Invoke-ApplyNvidiaDrsCs2Profile([object]$LogQueue = $null) {
+    $drsBakDir = Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'nvidia_drs_backup'
+    if (-not (Test-Path $drsBakDir)) {
+        New-Item -Path $drsBakDir -ItemType Directory -Force | Out-Null
+        Copy-Item 'C:\ProgramData\NVIDIA Corporation\Drs\nvdrsdb*.bin' -Destination $drsBakDir -Force -ErrorAction SilentlyContinue
+    }
+    if (-not ('WinCS2LabNvDrs' -as [type])) {
+        $code = @"
+using System;
+using System.Runtime.InteropServices;
+public static class WinCS2LabNvDrs {
+    [DllImport("nvapi64.dll", EntryPoint = "nvapi_QueryInterface", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr QueryInterface(uint id);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int Init_t();
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int Create_t(out IntPtr s);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int Destroy_t(IntPtr s);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int Load_t(IntPtr s);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int Save_t(IntPtr s);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int FindApp_t(IntPtr s, [MarshalAs(UnmanagedType.LPWStr)] string app, out IntPtr p, ref APP_V1 a);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int FindProf_t(IntPtr s, [MarshalAs(UnmanagedType.LPWStr)] string name, out IntPtr p);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int SetSet_t(IntPtr s, IntPtr p, ref SET st);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct APP_V1 { public uint v, pre; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=2048)] public string a, u, l; }
+    [StructLayout(LayoutKind.Explicit, Size = 4100)]
+    public struct U { [FieldOffset(0)] public uint dw; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct SET { public uint v; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=2048)] public string n; public uint id, t, loc, curPre, preVal; public U pre, cur; }
+    private static T G<T>(uint id) where T : class {
+        IntPtr ptr = QueryInterface(id);
+        if (ptr == IntPtr.Zero) throw new Exception("NVAPI missing 0x" + id.ToString("X"));
+        return Marshal.GetDelegateForFunctionPointer(ptr, typeof(T)) as T;
+    }
+    public static string ApplyCs2() {
+        var init = G<Init_t>(0x0150E828); if (init() != 0) return "NVAPI init failed";
+        IntPtr s; if (G<Create_t>(0x0694D52E)(out s) != 0) return "DRS CreateSession failed";
+        try {
+            if (G<Load_t>(0x375DBD6B)(s) != 0) return "DRS LoadSettings failed";
+            uint av = (uint)((1<<16)|Marshal.SizeOf(typeof(APP_V1)));
+            uint sv = (uint)((1<<16)|Marshal.SizeOf(typeof(SET)));
+            IntPtr p = IntPtr.Zero;
+            var a = new APP_V1 { v = av };
+            if (G<FindApp_t>(0xEEE566B2)(s, "cs2.exe", out p, ref a) != 0 || p == IntPtr.Zero) {
+                G<FindProf_t>(0x7E4A9A0B)(s, "Counter-Strike 2", out p);
+            }
+            if (p == IntPtr.Zero) return "CS2 NVIDIA profile not found";
+            var setFn = G<SetSet_t>(0x577DD202);
+            // MaxFrameRate=0 (uncapped), PowerMgmtMode=1 (Max Perf), VSync=0x08416747 (Force Off), ShaderCacheSize=0xFFFFFFFF (Unlimited)
+            uint[] ids  = { 0x10835002, 0x1057EB71, 0x00A879CF, 0x00AC8497 };
+            uint[] vals = { 0,          1,          0x08416747, 0xFFFFFFFF };
+            for (int i = 0; i < ids.Length; i++) {
+                var st = new SET { v = sv, id = ids[i], t = 0 };
+                st.cur.dw = vals[i];
+                setFn(s, p, ref st);
+            }
+            int sr = G<Save_t>(0xFCBC7E14)(s);
+            return sr == 0 ? "OK" : ("DRS Save failed: " + sr);
+        } finally { G<Destroy_t>(0xDAD9CFF8)(s); }
+    }
+}
+"@
+        try { Add-Type -TypeDefinition $code -Language CSharp -ErrorAction Stop } catch { return "Skip ($($_.Exception.Message))" }
+    }
+    try {
+        $res = [WinCS2LabNvDrs]::ApplyCs2()
+        Write-AppLog "NVIDIA DRS (cs2.exe): $res (MaxPerf, Uncapped FPS, VSync Off, Unlimited Shader Cache)" $LogQueue
+        return $res
+    } catch {
+        Write-AppLog "NVIDIA DRS note: $($_.Exception.Message)" $LogQueue
+        return "Skipped"
+    }
+}
+
+#endregion
+
+#region --- Baseline Backup, 1-Click Full Optimize & 1-Click Factory Revert ---
+
+function Save-BaselineOnce([object]$LogQueue = $null) {
+    $dataDir = Join-Path $env:USERPROFILE 'WinCS2Lab'
+    if (-not (Test-Path $dataDir)) { New-Item -Path $dataDir -ItemType Directory -Force | Out-Null }
+    $bakPath = Join-Path $dataDir 'baseline_backup.json'
+    if (Test-Path $bakPath) {
+        Write-AppLog "Original baseline already preserved at $bakPath" $LogQueue
+        return $bakPath
+    }
+
+    $cs2 = Get-SteamAndCs2Paths
+    $nic = Get-ActiveEthernetAdapter
+    $wifiUp = Test-WifiIsActive
+    $activePlanLine = (powercfg /getactivescheme 2>$null) -join ''
+    $activeGuid = if ($activePlanLine -match '([0-9a-fA-F-]{36})') { $Matches[1] } else { '381b4222-f694-41f0-9685-ff5bb260df2e' }
+
+    # Services
+    $svcTargets = Get-WinCS2ServiceTargets -WiredOnlyNoWifi ([bool]$nic -and -not $wifiUp)
+    $svcBak = [ordered]@{}
+    foreach ($sn in $svcTargets.Keys) {
+        $s = Get-CimInstance Win32_Service -Filter "Name='$sn'" -ErrorAction SilentlyContinue
+        if ($s) { $svcBak[$sn] = @{ StartMode = $s.StartMode; State = $s.State } }
+    }
+
+    # Tasks
+    $taskBak = @()
+    foreach ($t in (Get-WinCS2TaskTargets)) {
+        $gt = Get-ScheduledTask -TaskPath $t.Path -TaskName $t.Name -ErrorAction SilentlyContinue
+        if ($gt) { $taskBak += @{ Path = $t.Path; Name = $t.Name; State = $gt.State.ToString() } }
+    }
+
+    # USB Power
+    $usbBak = @()
+    Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue |
+        Where-Object { $_.InstanceName -match 'USB\\ROOT_HUB|HID\\VID_|USB\\VID_' } | ForEach-Object {
+            $usbBak += @{ InstanceName = $_.InstanceName; Enable = [bool]$_.Enable }
+        }
+
+    # HD Audio MSI
+    $msiBak = @()
+    Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\PCI' -ErrorAction SilentlyContinue | ForEach-Object {
+        foreach ($inst in (Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue)) {
+            $p = Get-ItemProperty $inst.PSPath -ErrorAction SilentlyContinue
+            if ($p.DeviceDesc -match 'High Definition Audio') {
+                $mp = Join-Path $inst.PSPath 'Device Parameters\Interrupt Management\MessageSignaledInterruptProperties'
+                if (Test-Path $mp) {
+                    $cur = (Get-ItemProperty $mp -Name 'MSISupported' -ErrorAction SilentlyContinue).MSISupported
+                    $msiBak += @{ RegistryPath = $mp; MSISupported = $cur }
+                }
+            }
+        }
+    }
+
+    # User & Kernel Registry
+    $gb  = Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue
+    $dx  = Get-ItemProperty 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences' -ErrorAction SilentlyContinue
+    $dsk = Get-ItemProperty 'HKCU:\Control Panel\Desktop' -ErrorAction SilentlyContinue
+    $cdm = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' -ErrorAction SilentlyContinue
+    $dwm = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' -Name 'OverlayTestMode' -ErrorAction SilentlyContinue
+    $mmReg = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' -ErrorAction SilentlyContinue
+    $pfReg = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters' -ErrorAction SilentlyContinue
+    $krReg = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel' -ErrorAction SilentlyContinue
+    $ptReg = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' -ErrorAction SilentlyContinue
+    $mmcss = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' -ErrorAction SilentlyContinue
+    $doReg = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' -ErrorAction SilentlyContinue
+    $afd   = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' -ErrorAction SilentlyContinue
+
+    # NIC & TCP/UDP
+    $nicAdv = @{}
+    $nicName = $null; $pacerEn = $true; $dnsV4 = @(); $dnsV6 = @()
+    if ($nic) {
+        $nicName = $nic.Name
+        Get-NetAdapterAdvancedProperty -Name $nicName -ErrorAction SilentlyContinue | ForEach-Object {
+            if ($_.RegistryKeyword) { $nicAdv[$_.RegistryKeyword] = ($_.RegistryValue -join ',') }
+        }
+        $pc = Get-NetAdapterBinding -Name $nicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue
+        if ($pc) { $pacerEn = [bool]$pc.Enabled }
+        $d4 = Get-DnsClientServerAddress -InterfaceAlias $nicName -AddressFamily IPv4 -ErrorAction SilentlyContinue
+        $d6 = Get-DnsClientServerAddress -InterfaceAlias $nicName -AddressFamily IPv6 -ErrorAction SilentlyContinue
+        if ($d4) { $dnsV4 = @($d4.ServerAddresses) }
+        if ($d6) { $dnsV6 = @($d6.ServerAddresses) }
+    }
+    $inet  = Get-NetTCPSetting -SettingName 'Internet' -ErrorAction SilentlyContinue
+    $inetC = Get-NetTCPSetting -SettingName 'InternetCustom' -ErrorAction SilentlyContinue
+
+    $backup = [ordered]@{
+        SavedAt                   = (Get-Date).ToString('o')
+        PreviousPowerPlanGuid     = $activeGuid
+        Services                  = $svcBak
+        ScheduledTasks            = $taskBak
+        UsbPower                  = $usbBak
+        HdAudioMsi                = $msiBak
+        AddedDefenderPaths        = @()
+        AddedDefenderProcesses    = @()
+        DisabledNvidiaAudioIds    = @()
+        UserSettings              = @{
+            AllowAutoGameMode         = $gb.AllowAutoGameMode
+            AutoGameModeEnabled       = $gb.AutoGameModeEnabled
+            DirectXUserGlobalSettings = $dx.DirectXUserGlobalSettings
+            Cs2Exe                    = $cs2.Cs2Exe
+            Cs2GpuPreference          = if ($cs2.Cs2Exe) { $dx.($cs2.Cs2Exe) } else { $null }
+            MenuShowDelay             = $dsk.MenuShowDelay
+            ContentDeliveryAllowed    = $cdm.ContentDeliveryAllowed
+            OemPreInstalledAppsEnabled= $cdm.OemPreInstalledAppsEnabled
+            PreInstalledAppsEnabled   = $cdm.PreInstalledAppsEnabled
+        }
+        KernelAndSystem           = @{
+            OverlayTestMode               = if ($dwm) { $dwm.OverlayTestMode } else { $null }
+            DisablePagingExecutive        = $mmReg.DisablePagingExecutive
+            EnablePrefetcher              = $pfReg.EnablePrefetcher
+            GlobalTimerResolutionRequests = $krReg.GlobalTimerResolutionRequests
+            PowerThrottlingOff            = $ptReg.PowerThrottlingOff
+            NetworkThrottlingIndex        = $mmcss.NetworkThrottlingIndex
+            SystemResponsiveness          = $mmcss.SystemResponsiveness
+            DODownloadMode                = $doReg.DODownloadMode
+            AfdFastSend                   = $afd.FastSendDatagramThreshold
+            AfdFastCopy                   = $afd.FastCopyReceiveThreshold
+        }
+        Network                   = @{
+            NicName                  = $nicName
+            AdvancedProperties       = $nicAdv
+            MsPacerEnabled           = $pacerEn
+            DnsIPv4                  = $dnsV4
+            DnsIPv6                  = $dnsV6
+            InternetCongestion       = if ($inet)  { [string]$inet.CongestionProvider } else { 'CUBIC' }
+            InternetCustomCongestion = if ($inetC) { [string]$inetC.CongestionProvider } else { 'CUBIC' }
+        }
+    }
+
+    $backup | ConvertTo-Json -Depth 6 | Set-Content -Path $bakPath -Encoding UTF8
+    Write-AppLog "Saved original baseline backup to $bakPath" $LogQueue
+    return $bakPath
+}
+
+function Invoke-FullCs2OptimizeAction {
+    param(
+        [bool]$IncludeNetwork = $true,
+        [bool]$SetCloudflareDns = $true,
+        [bool]$DisableUnusedNvAudio = $true,
+        [object]$LogQueue = $null
+    )
+    if (-not (Test-IsAdmin)) {
+        Write-AppLog "[ADMIN REQUIRED] Reopen PowerShell as Administrator to apply optimizations." $LogQueue
+        return "[ADMIN REQUIRED] Run PowerShell as Administrator."
+    }
+
+    Write-AppLog "=== Starting 1-Click Full Windows 11 CS2 Optimization ===" $LogQueue
+
+    # 0. System Restore Point & Baseline Backup
+    $bakPath = Save-BaselineOnce -LogQueue $LogQueue
+    try {
+        Enable-ComputerRestore -Drive 'C:\' -ErrorAction SilentlyContinue
+        Checkpoint-Computer -Description 'Before WinCS2Lab Optimization' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop
+        Write-AppLog "[OK] Created Windows System Restore Point." $LogQueue
+    } catch {
+        Write-AppLog "[NOTE] System Restore Point skipped (Windows limits to 1 per 24h or disabled)." $LogQueue
+    }
+
+    $snap = Get-SystemAuditSnapshot
+    $cs2  = $snap.Cs2
+
+    # 1. CPU-Intelligent Power Plan + NVMe/Disk/PCIe/USB Idle Fixes
+    Write-AppLog "--- [1/6] Power Plan, NVMe, PCIe ASPM & USB Idle Latency ---" $LogQueue
+    $planGuid = '381b4222-f694-41f0-9685-ff5bb260df2e'
+    if ($snap.IsAmd -or $snap.IsHybridIntel) {
+        powercfg /setactive $planGuid 2>$null | Out-Null
+        Write-AppLog "[OK] Activated native Balanced plan (optimal for AMD PPM / Intel Thread Director)." $LogQueue
+    } else {
+        $activeL = (powercfg /getactivescheme 2>$null) -join ''
+        if ($activeL -match '([0-9a-fA-F-]{36})') { $planGuid = $Matches[1] }
+        Write-AppLog "[OK] Keeping active power plan ($planGuid) and applying idle-latency fixes." $LogQueue
+    }
+    powercfg /setacvalueindex $planGuid 0012ee47-9041-4b5d-9b77-535fba8b1442 6738e2c4-e8a5-4a42-b16a-e040e769756e 0 2>$null
+    powercfg /setacvalueindex $planGuid 0012ee47-9041-4b5d-9b77-535fba8b1442 d639518a-e56d-4345-8af2-b9f32fb26109 0 2>$null
+    powercfg /setacvalueindex $planGuid 0012ee47-9041-4b5d-9b77-535fba8b1442 d3d55efd-c1ff-424e-9dc3-441be7833010 0 2>$null
+    powercfg /setacvalueindex $planGuid 0012ee47-9041-4b5d-9b77-535fba8b1442 0b2d69d7-a2a1-449c-9680-f91c70521c60 0 2>$null
+    powercfg /setacvalueindex $planGuid 238c9fa8-0aad-41ed-83f4-97be242c8f20 bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d 0 2>$null
+    powercfg /setacvalueindex $planGuid SUB_PCIEXPRESS ASPM 0 2>$null
+    powercfg /setacvalueindex $planGuid 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 2>$null
+    powercfg /setactive $planGuid 2>$null
+
+    $usbOffCount = 0
+    Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue |
+        Where-Object { $_.InstanceName -match 'USB\\ROOT_HUB|HID\\VID_|USB\\VID_' -and $_.Enable -eq $true } | ForEach-Object {
+            try { Set-CimInstance -InputObject $_ -Property @{ Enable = $false } -ErrorAction Stop; $usbOffCount++ } catch {}
+        }
+    Write-AppLog "[OK] Disabled Disk/NVMe/AHCI/Wake/PCIe-ASPM/USB-Suspend & turned off USB power saving on $usbOffCount devices." $LogQueue
+
+    # 2. Display MPO, DirectX Flip-Model & Per-User Gaming Tweaks
+    Write-AppLog "--- [2/6] Display MPO, DirectX Flip-Model, Game Mode & HKCU ---" $LogQueue
+    $dwmPath = 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm'
+    if (Get-ItemProperty -Path $dwmPath -Name 'OverlayTestMode' -ErrorAction SilentlyContinue) {
+        Remove-ItemProperty -Path $dwmPath -Name 'OverlayTestMode' -Force -ErrorAction SilentlyContinue
+    }
+    if ($cs2.Cs2Exe) {
+        $layersPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+        $curFlags = (Get-ItemProperty -Path $layersPath -ErrorAction SilentlyContinue).PSObject.Properties |
+            Where-Object { $_.Name -ieq $cs2.Cs2Exe } | Select-Object -First 1
+        if ($curFlags -and $curFlags.Value -match 'DISABLEDXMAXIMIZEDWINDOWEDMODE') {
+            $newFlags = ($curFlags.Value -replace '\s*DISABLEDXMAXIMIZEDWINDOWEDMODE', '').Trim()
+            if ($newFlags -eq '~' -or [string]::IsNullOrWhiteSpace($newFlags)) {
+                Remove-ItemProperty -Path $layersPath -Name $curFlags.Name -Force -ErrorAction SilentlyContinue
+            } else {
+                Set-ItemProperty -Path $layersPath -Name $curFlags.Name -Value $newFlags -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    if (-not (Test-Path 'HKCU:\Software\Microsoft\GameBar')) { New-Item -Path 'HKCU:\Software\Microsoft\GameBar' -Force | Out-Null }
+    Set-ItemProperty -Path 'HKCU:\Software\Microsoft\GameBar' -Name 'AllowAutoGameMode' -Value 1 -Type DWord -Force
+    Set-ItemProperty -Path 'HKCU:\Software\Microsoft\GameBar' -Name 'AutoGameModeEnabled' -Value 1 -Type DWord -Force
+    Set-ItemProperty -Path 'HKCU:\Software\Microsoft\GameBar' -Name 'UseNexusForGameBarEnabled' -Value 0 -Type DWord -Force
+    if (-not (Test-Path 'HKCU:\System\GameConfigStore')) { New-Item -Path 'HKCU:\System\GameConfigStore' -Force | Out-Null }
+    Set-ItemProperty -Path 'HKCU:\System\GameConfigStore' -Name 'GameDVR_Enabled' -Value 0 -Type DWord -Force
+
+    $dxPath = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
+    if (-not (Test-Path $dxPath)) { New-Item -Path $dxPath -Force | Out-Null }
+    Set-ItemProperty -Path $dxPath -Name 'DirectXUserGlobalSettings' -Value 'SwapEffectUpgradeEnable=1;' -Type String -Force
+    if ($cs2.Cs2Exe) {
+        Set-ItemProperty -Path $dxPath -Name $cs2.Cs2Exe -Value 'GpuPreference=2;' -Type String -Force
+    }
+    Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'MenuShowDelay' -Value '0' -Type String -Force
+    $cdmPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+    if (Test-Path $cdmPath) {
+        Set-ItemProperty -Path $cdmPath -Name 'ContentDeliveryAllowed' -Value 0 -Type DWord -Force
+        Set-ItemProperty -Path $cdmPath -Name 'OemPreInstalledAppsEnabled' -Value 0 -Type DWord -Force
+        Set-ItemProperty -Path $cdmPath -Name 'PreInstalledAppsEnabled' -Value 0 -Type DWord -Force
+    }
+    $runPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    (Get-ItemProperty $runPath -ErrorAction SilentlyContinue).PSObject.Properties |
+        Where-Object { $_.Name -like 'GoogleUpdaterTaskUser*' } | ForEach-Object {
+            Remove-ItemProperty -Path $runPath -Name $_.Name -ErrorAction SilentlyContinue
+        }
+    Get-ScheduledTask -TaskPath '\GoogleUser\GoogleUpdater\' -ErrorAction SilentlyContinue | ForEach-Object {
+        Disable-ScheduledTask -TaskPath $_.TaskPath -TaskName $_.TaskName -ErrorAction SilentlyContinue | Out-Null
+    }
+    Write-AppLog "[OK] MPO enabled, Flip-Model ON, Game Mode ON / DVR OFF, CS2 High-Perf GPU set." $LogQueue
+
+    # 3. RAM, Kernel, Timer, MMCSS, HD Audio MSI & Defender Exclusions
+    Write-AppLog "--- [3/6] RAM, Kernel Timer, MMCSS, HD Audio MSI & Defender Exclusions ---" $LogQueue
+    if ($snap.RamGb -ge 15.5) {
+        Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' -Name 'DisablePagingExecutive' -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
+    }
+    if ($snap.RamGb -ge 23.5) {
+        try { Disable-MMAgent -MemoryCompression -PageCombining -ApplicationPreLaunch -ErrorAction SilentlyContinue } catch {}
+    }
+    if ($snap.HasSsd) {
+        $pfPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters'
+        if (Test-Path $pfPath) { Set-ItemProperty -Path $pfPath -Name 'EnablePrefetcher' -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue }
+    }
+    Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel' -Name 'GlobalTimerResolutionRequests' -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
+    $ptPath = 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling'
+    if (-not (Test-Path $ptPath)) { New-Item -Path $ptPath -Force | Out-Null }
+    Set-ItemProperty -Path $ptPath -Name 'PowerThrottlingOff' -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
+    $doPath = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization'
+    if (-not (Test-Path $doPath)) { New-Item -Path $doPath -Force | Out-Null }
+    Set-ItemProperty -Path $doPath -Name 'DODownloadMode' -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue
+
+    $mmcssPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
+    Set-ItemProperty -Path $mmcssPath -Name 'NetworkThrottlingIndex' -Value 0xffffffff -Type DWord -Force -ErrorAction SilentlyContinue
+    Set-ItemProperty -Path $mmcssPath -Name 'SystemResponsiveness'   -Value 10 -Type DWord -Force -ErrorAction SilentlyContinue
+    $gamesKey = "$mmcssPath\Tasks\Games"
+    if (Test-Path $gamesKey) {
+        Set-ItemProperty -Path $gamesKey -Name 'GPU Priority'        -Value 8      -Type DWord  -Force -ErrorAction SilentlyContinue
+        Set-ItemProperty -Path $gamesKey -Name 'Priority'            -Value 6      -Type DWord  -Force -ErrorAction SilentlyContinue
+        Set-ItemProperty -Path $gamesKey -Name 'Scheduling Category' -Value 'High' -Type String -Force -ErrorAction SilentlyContinue
+        Set-ItemProperty -Path $gamesKey -Name 'SFIO Priority'       -Value 'High' -Type String -Force -ErrorAction SilentlyContinue
+    }
+
+    $msiUpdated = 0
+    Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\PCI' -ErrorAction SilentlyContinue | ForEach-Object {
+        foreach ($inst in (Get-ChildItem $_.PSPath -ErrorAction SilentlyContinue)) {
+            $p = Get-ItemProperty $inst.PSPath -ErrorAction SilentlyContinue
+            if ($p.DeviceDesc -match 'High Definition Audio') {
+                $mp = Join-Path $inst.PSPath 'Device Parameters\Interrupt Management\MessageSignaledInterruptProperties'
+                if (Test-Path $mp) {
+                    if ((Get-ItemProperty $mp -Name 'MSISupported' -ErrorAction SilentlyContinue).MSISupported -ne 1) {
+                        try { Set-ItemProperty -Path $mp -Name 'MSISupported' -Value 1 -Type DWord -ErrorAction Stop; $msiUpdated++ } catch {}
+                    }
+                }
+            }
+        }
+    }
+
+    # Targeted Defender Exclusions (Real-Time Protection remains 100% ON)
+    $bJson = Get-Content -Path $bakPath -Raw | ConvertFrom-Json
+    $addedPaths = @($bJson.AddedDefenderPaths)
+    $addedProcs = @($bJson.AddedDefenderProcesses)
+    $curPref = Get-MpPreference -ErrorAction SilentlyContinue
+    $defPaths = @()
+    if ($cs2.Cs2Dir -and (Test-Path $cs2.Cs2Dir)) { $defPaths += $cs2.Cs2Dir }
+    if (Test-Path 'C:\Program Files\FACEIT AC')   { $defPaths += 'C:\Program Files\FACEIT AC' }
+    foreach ($dp in $defPaths) {
+        if ($curPref -and ($curPref.ExclusionPath -notcontains $dp)) {
+            try { Add-MpPreference -ExclusionPath $dp -ErrorAction Stop; $addedPaths += $dp } catch {}
+        }
+    }
+    if ($curPref -and ($curPref.ExclusionProcess -notcontains 'cs2.exe')) {
+        try { Add-MpPreference -ExclusionProcess 'cs2.exe' -ErrorAction Stop; $addedProcs += 'cs2.exe' } catch {}
+    }
+    $bJson.AddedDefenderPaths     = @($addedPaths | Select-Object -Unique)
+    $bJson.AddedDefenderProcesses = @($addedProcs | Select-Object -Unique)
+    Write-AppLog "[OK] RAM/Kernel/MMCSS tuned, HD Audio MSI updated ($msiUpdated), CS2 Defender exclusions verified (RTP stays ON)." $LogQueue
+
+    # 4. Safe Services & CPU-Spike Scheduled Tasks
+    Write-AppLog "--- [4/6] Safe Background Services & CPU-Spike Scheduled Tasks ---" $LogQueue
+    $svcTargets = Get-WinCS2ServiceTargets -WiredOnlyNoWifi ([bool]$snap.Nic -and -not $snap.WifiActive)
+    $svcChanged = 0
+    foreach ($sn in $svcTargets.Keys) {
+        $mode = $svcTargets[$sn]
+        $svc  = Get-Service -Name $sn -ErrorAction SilentlyContinue
+        if (-not $svc) { continue }
+        try {
+            if ($svc.Status -eq 'Running') { Stop-Service -Name $sn -Force -ErrorAction SilentlyContinue }
+            Set-Service -Name $sn -StartupType $mode -ErrorAction Stop
+            $svcChanged++
+        } catch {
+            $scMode = if ($mode -eq 'Disabled') { 'disabled' } else { 'demand' }
+            sc.exe config $sn start= $scMode 2>$null | Out-Null
+            $svcChanged++
+        }
+    }
+    $taskDisabled = 0
+    foreach ($t in (Get-WinCS2TaskTargets)) {
+        $gt = Get-ScheduledTask -TaskPath $t.Path -TaskName $t.Name -ErrorAction SilentlyContinue
+        if ($gt -and $gt.State -ne 'Disabled') {
+            try { Disable-ScheduledTask -TaskPath $t.Path -TaskName $t.Name -ErrorAction Stop | Out-Null; $taskDisabled++ } catch {}
+        }
+    }
+    Write-AppLog "[OK] Configured $svcChanged services & disabled $taskDisabled periodic CPU-spike tasks." $LogQueue
+
+    # 5. NVIDIA DRS CS2 Profile + Safe Unused NVIDIA HDMI Audio Disable
+    Write-AppLog "--- [5/6] NVIDIA Driver Profile & Audio Cleanup ---" $LogQueue
+    if ($snap.Gpu.IsNvidia) {
+        $null = Invoke-ApplyNvidiaDrsCs2Profile -LogQueue $LogQueue
+        if ($DisableUnusedNvAudio) {
+            # Safety guard: ONLY disable NVIDIA HDMI audio if another non-NVIDIA audio endpoint is active!
+            $otherAudio = Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue |
+                Where-Object { $_.FriendlyName -notmatch 'NVIDIA' -and $_.FriendlyName -notmatch 'HDMI|DisplayPort' }
+            if ($otherAudio) {
+                $nvAudDevs = Get-PnpDevice -Class MEDIA -Status OK -ErrorAction SilentlyContinue |
+                    Where-Object { $_.InstanceId -match 'VEN_10DE' }
+                $disabledIds = @($bJson.DisabledNvidiaAudioIds)
+                foreach ($na in $nvAudDevs) {
+                    try {
+                        Disable-PnpDevice -InstanceId $na.InstanceId -Confirm:$false -ErrorAction Stop
+                        $disabledIds += $na.InstanceId
+                        Write-AppLog "[OK] Disabled unused NVIDIA HDMI/DP Audio ($($na.FriendlyName)) — active headset/speakers untouched." $LogQueue
+                    } catch {}
+                }
+                $bJson.DisabledNvidiaAudioIds = @($disabledIds | Select-Object -Unique)
+            } else {
+                Write-AppLog "[SAFE SKIP] Kept NVIDIA HDMI/DP Audio enabled (no separate non-monitor audio device detected)." $LogQueue
+            }
+        }
+    } else {
+        Write-AppLog "[INFO] Non-NVIDIA GPU ($($snap.Gpu.Name)) — skipped NVIDIA DRS/Audio tweaks." $LogQueue
+    }
+    $bJson | ConvertTo-Json -Depth 6 | Set-Content -Path $bakPath -Encoding UTF8
+
+    # 6. Low-Jitter Ethernet + OS UDP/AFD + Safe Windows 11 BBRv2
+    if ($IncludeNetwork) {
+        Write-AppLog "--- [6/6] Low-Jitter Ethernet, UDP URO/USO & Safe BBRv2 ---" $LogQueue
+        netsh int udp set global uro=disabled 2>$null | Out-Null
+        netsh int udp set global uso=disabled 2>$null | Out-Null
+        netsh int tcp set global rsc=disabled 2>$null | Out-Null
+        netsh int teredo set state disabled 2>$null | Out-Null
+        netsh int isatap set state disabled 2>$null | Out-Null
+        netsh int 6to4 set state disabled 2>$null | Out-Null
+
+        $afdPath = 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters'
+        if (-not (Test-Path $afdPath)) { New-Item -Path $afdPath -Force | Out-Null }
+        Set-ItemProperty -Path $afdPath -Name 'FastSendDatagramThreshold' -Value 1500 -Type DWord -Force -ErrorAction SilentlyContinue
+        Set-ItemProperty -Path $afdPath -Name 'FastCopyReceiveThreshold'  -Value 1500 -Type DWord -Force -ErrorAction SilentlyContinue
+
+        $nic = $snap.Nic
+        if ($nic) {
+            $desired = [ordered]@{
+                '*InterruptModeration'   = 0; '*FlowControl'           = 0
+                'EnableGreenEthernet'    = 0; 'GigaLite'               = 0
+                '*EEE'                   = 0; 'AdvancedEEE'            = 0
+                'PowerSavingMode'        = 0; '*LsoV2IPv4'             = 0
+                '*LsoV2IPv6'             = 0; '*RscIPv4'               = 0
+                '*RscIPv6'               = 0; '*IPChecksumOffloadIPv4' = 3
+                '*TCPChecksumOffloadIPv4'= 3; '*UDPChecksumOffloadIPv4'= 3
+                '*TCPChecksumOffloadIPv6'= 3; '*UDPChecksumOffloadIPv6'= 3
+            }
+            $existing = Get-NetAdapterAdvancedProperty -Name $nic.Name -ErrorAction SilentlyContinue
+            $nicChanged = 0
+            foreach ($kw in $desired.Keys) {
+                $m = $existing | Where-Object { $_.RegistryKeyword -eq $kw }
+                if ($m -and (($m.RegistryValue -join ',') -ne [string]$desired[$kw])) {
+                    Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $kw -RegistryValue $desired[$kw] -NoRestart -ErrorAction SilentlyContinue
+                    $nicChanged++
+                }
+            }
+            foreach ($comp in @('ms_lldp', 'ms_lltdio', 'ms_rspndr', 'ms_pacer')) {
+                $b = Get-NetAdapterBinding -Name $nic.Name -ComponentID $comp -ErrorAction SilentlyContinue
+                if ($b -and $b.Enabled) {
+                    Disable-NetAdapterBinding -Name $nic.Name -ComponentID $comp -ErrorAction SilentlyContinue | Out-Null
+                    $nicChanged++
+                }
+            }
+            # Interface GUID TcpAckFrequency, TCPNoDelay & NetBIOS off (100% dynamic for any NIC!)
+            if ($nic.InterfaceGuid) {
+                $tcpIf = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($nic.InterfaceGuid)"
+                if (Test-Path $tcpIf) {
+                    Set-ItemProperty -Path $tcpIf -Name 'TcpAckFrequency' -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
+                    Set-ItemProperty -Path $tcpIf -Name 'TCPNoDelay'      -Value 1 -Type DWord -Force -ErrorAction SilentlyContinue
+                }
+                $nbIf = "HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces\Tcpip_$($nic.InterfaceGuid)"
+                if (Test-Path $nbIf) {
+                    Set-ItemProperty -Path $nbIf -Name 'NetbiosOptions' -Value 2 -Type DWord -Force -ErrorAction SilentlyContinue
+                }
+            }
+            if ($SetCloudflareDns) {
+                Set-DnsClientServerAddress -InterfaceAlias $nic.Name -ServerAddresses ('1.1.1.1', '1.0.0.1', '2606:4700:4700::1111', '2606:4700:4700::1001') -ErrorAction SilentlyContinue
+            }
+            if ($nicChanged -gt 0) {
+                Restart-NetAdapter -Name $nic.Name -ErrorAction SilentlyContinue
+                $null = Wait-NicUp -NicName $nic.Name
+            }
+            Write-AppLog "[OK] Tuned Ethernet NIC '$($nic.Name)' ($nicChanged properties/bindings updated)." $LogQueue
+        } else {
+            Write-AppLog "[INFO] No wired Ethernet NIC active — skipped Ethernet hardware properties." $LogQueue
+        }
+
+        # Safe BBRv2 with IPv4/IPv6 loopbacklargemtu=disable FIRST + 6 live stress tests + auto-rollback
+        netsh int ipv4 set global loopbacklargemtu=disable 2>$null | Out-Null
+        netsh int ipv6 set global loopbacklargemtu=disable 2>$null | Out-Null
+        netsh int tcp set global autotuninglevel=normal 2>$null | Out-Null
+        netsh int tcp set global ecncapability=disabled 2>$null | Out-Null
+        netsh int tcp set global pacingprofile=off 2>$null | Out-Null
+        netsh int tcp set supplemental Template=Internet CongestionProvider=bbr2 2>$null | Out-Null
+        netsh int tcp set supplemental Template=InternetCustom CongestionProvider=bbr2 2>$null | Out-Null
+
+        $lbPass = $true
+        foreach ($addr in @([System.Net.IPAddress]::Loopback, [System.Net.IPAddress]::IPv6Loopback)) {
+            foreach ($sz in @(4096, 65536, 262144)) {
+                if (-not (Test-LoopbackTcp -Addr $addr -SizeBytes $sz)) { $lbPass = $false }
+            }
+        }
+        if (-not $lbPass) {
+            netsh int tcp set supplemental Template=Internet CongestionProvider=cubic 2>$null | Out-Null
+            netsh int tcp set supplemental Template=InternetCustom CongestionProvider=cubic 2>$null | Out-Null
+            netsh int ipv4 set global loopbacklargemtu=enable 2>$null | Out-Null
+            netsh int ipv6 set global loopbacklargemtu=enable 2>$null | Out-Null
+            Write-AppLog "[AUTO-ROLLBACK] Loopback test failed under BBR2 — safely reverted TCP to CUBIC." $LogQueue
+        } else {
+            Write-AppLog "[OK] Safe BBRv2 active — all 6 IPv4/IPv6 loopback stress tests PASSED (Steam/localhost protected)." $LogQueue
+        }
+    }
+
+    Write-AppLog "=== ALL DONE! Reboot once to finalize MPO, Memory Compression, DisablePagingExecutive & HD Audio MSI. ===" $LogQueue
+    return "[OK] 1-Click CS2 Optimization complete! Reboot once for full effect."
+}
+
+function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
+    if (-not (Test-IsAdmin)) {
+        Write-AppLog "[ADMIN REQUIRED] Reopen PowerShell as Administrator to revert settings." $LogQueue
+        return "[ADMIN REQUIRED] Run PowerShell as Administrator."
+    }
+
+    Write-AppLog "=== Starting 1-Click Full Factory Revert ===" $LogQueue
+    $bakPath = Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'baseline_backup.json'
+
+    # Always revert GPU OC to stock if Afterburner / logon task exists
+    $null = Invoke-RevertNvidiaOverclockAction -LogQueue $LogQueue -QuietIfMissing
+
+    if (-not (Test-Path $bakPath)) {
+        netsh int tcp set supplemental Template=Internet CongestionProvider=cubic 2>$null | Out-Null
+        netsh int tcp set supplemental Template=InternetCustom CongestionProvider=cubic 2>$null | Out-Null
+        netsh int tcp set global ecncapability=disabled 2>$null | Out-Null
+        netsh int tcp set global pacingprofile=off 2>$null | Out-Null
+        netsh int ipv4 set global loopbacklargemtu=enable 2>$null | Out-Null
+        netsh int ipv6 set global loopbacklargemtu=enable 2>$null | Out-Null
+        netsh int udp set global uro=enabled 2>$null | Out-Null
+        netsh int udp set global uso=enabled 2>$null | Out-Null
+        Write-AppLog "[OK] No baseline_backup.json found — restored default TCP/UDP stack." $LogQueue
+        return "[OK] Restored default Windows TCP/UDP stack."
+    }
+
+    $bak = Get-Content -Path $bakPath -Raw | ConvertFrom-Json
+
+    # 1. Power plan
+    if ($bak.PreviousPowerPlanGuid) {
+        powercfg /setactive $bak.PreviousPowerPlanGuid 2>$null | Out-Null
+    }
+    # 2. Services
+    if ($bak.Services) {
+        foreach ($prop in $bak.Services.PSObject.Properties) {
+            $mode = $prop.Value.StartMode
+            if ($mode -eq 'Auto') { $mode = 'Automatic' }
+            try { Set-Service -Name $prop.Name -StartupType $mode -ErrorAction SilentlyContinue } catch {}
+        }
+    }
+    # 3. Tasks
+    if ($bak.ScheduledTasks) {
+        foreach ($t in $bak.ScheduledTasks) {
+            if ($t.State -ne 'Disabled') {
+                Enable-ScheduledTask -TaskPath $t.Path -TaskName $t.Name -ErrorAction SilentlyContinue | Out-Null
+            }
+        }
+    }
+    # 4. USB Power
+    if ($bak.UsbPower) {
+        foreach ($u in $bak.UsbPower) {
+            $dev = Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue |
+                Where-Object { $_.InstanceName -eq $u.InstanceName } | Select-Object -First 1
+            if ($dev) { try { Set-CimInstance -InputObject $dev -Property @{ Enable = [bool]$u.Enable } -ErrorAction SilentlyContinue } catch {} }
+        }
+    }
+    # 5. HD Audio MSI
+    if ($bak.HdAudioMsi) {
+        foreach ($m in $bak.HdAudioMsi) {
+            if (Test-Path $m.RegistryPath) {
+                if ($null -eq $m.MSISupported) { Remove-ItemProperty -Path $m.RegistryPath -Name 'MSISupported' -ErrorAction SilentlyContinue }
+                else { Set-ItemProperty -Path $m.RegistryPath -Name 'MSISupported' -Value ([int]$m.MSISupported) -Type DWord -ErrorAction SilentlyContinue }
+            }
+        }
+    }
+    # 6. Re-enable NVIDIA HDMI Audio if disabled by WinCS2Lab
+    if ($bak.DisabledNvidiaAudioIds) {
+        foreach ($id in $bak.DisabledNvidiaAudioIds) {
+            Enable-PnpDevice -InstanceId $id -Confirm:$false -ErrorAction SilentlyContinue
+        }
+    }
+    # 7. Defender exclusions added by WinCS2Lab
+    foreach ($dp in @($bak.AddedDefenderPaths))     { if ($dp) { Remove-MpPreference -ExclusionPath $dp -ErrorAction SilentlyContinue } }
+    foreach ($pr in @($bak.AddedDefenderProcesses)) { if ($pr) { Remove-MpPreference -ExclusionProcess $pr -ErrorAction SilentlyContinue } }
+
+    # 8. Kernel & Registry
+    $ks = $bak.KernelAndSystem
+    if ($ks) {
+        $restoreDw = {
+            param($path, $name, $val)
+            if (-not (Test-Path $path)) { return }
+            if ($null -eq $val) { Remove-ItemProperty -Path $path -Name $name -ErrorAction SilentlyContinue }
+            else { Set-ItemProperty -Path $path -Name $name -Value ([int]$val) -Type DWord -ErrorAction SilentlyContinue }
+        }
+        & $restoreDw 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' 'OverlayTestMode' $ks.OverlayTestMode
+        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' 'DisablePagingExecutive' $ks.DisablePagingExecutive
+        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters' 'EnablePrefetcher' $ks.EnablePrefetcher
+        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\kernel' 'GlobalTimerResolutionRequests' $ks.GlobalTimerResolutionRequests
+        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' 'PowerThrottlingOff' $ks.PowerThrottlingOff
+        & $restoreDw 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' 'NetworkThrottlingIndex' $ks.NetworkThrottlingIndex
+        & $restoreDw 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' 'SystemResponsiveness' $ks.SystemResponsiveness
+        & $restoreDw 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' 'DODownloadMode' $ks.DODownloadMode
+        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastSendDatagramThreshold' $ks.AfdFastSend
+        & $restoreDw 'HKLM:\SYSTEM\CurrentControlSet\Services\AFD\Parameters' 'FastCopyReceiveThreshold' $ks.AfdFastCopy
+    }
+    try { Enable-MMAgent -MemoryCompression -ErrorAction SilentlyContinue } catch {}
+
+    # 9. Network & TCP/UDP
+    $net = $bak.Network
+    if ($net) {
+        $c1 = if ($net.InternetCongestion) { $net.InternetCongestion.ToLower() } else { 'cubic' }
+        $c2 = if ($net.InternetCustomCongestion) { $net.InternetCustomCongestion.ToLower() } else { 'cubic' }
+        netsh int tcp set supplemental Template=Internet CongestionProvider=$c1 2>$null | Out-Null
+        netsh int tcp set supplemental Template=InternetCustom CongestionProvider=$c2 2>$null | Out-Null
+        netsh int ipv4 set global loopbacklargemtu=enable 2>$null | Out-Null
+        netsh int ipv6 set global loopbacklargemtu=enable 2>$null | Out-Null
+        netsh int udp set global uro=enabled 2>$null | Out-Null
+        netsh int udp set global uso=enabled 2>$null | Out-Null
+
+        if ($net.NicName) {
+            $pacer = Get-NetAdapterBinding -Name $net.NicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue
+            if ($pacer) {
+                if ($net.MsPacerEnabled -and -not $pacer.Enabled) { Enable-NetAdapterBinding -Name $net.NicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue | Out-Null }
+                if (-not $net.MsPacerEnabled -and $pacer.Enabled) { Disable-NetAdapterBinding -Name $net.NicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue | Out-Null }
+            }
+            if ($net.AdvancedProperties) {
+                foreach ($p in $net.AdvancedProperties.PSObject.Properties) {
+                    if ($null -ne $p.Value -and $p.Value -ne '') {
+                        Set-NetAdapterAdvancedProperty -Name $net.NicName -RegistryKeyword $p.Name -RegistryValue $p.Value -NoRestart -ErrorAction SilentlyContinue
+                    }
+                }
+            }
+            Set-DnsClientServerAddress -InterfaceAlias $net.NicName -ResetServerAddresses -ErrorAction SilentlyContinue
+            Restart-NetAdapter -Name $net.NicName -ErrorAction SilentlyContinue
+            $null = Wait-NicUp -NicName $net.NicName
+        }
+    }
+
+    Write-AppLog "=== Factory Revert Complete (baseline from $($bak.SavedAt))! Reboot once to finish restoring. ===" $LogQueue
+    return "[OK] Factory Revert complete! Reboot once to finish restoring."
+}
+
+#endregion
+
+#region --- Intelligent 1-Click NVIDIA Auto-Overclock (Avoids AMD/Intel) ---
+
+function Invoke-SmartNvidiaOverclockAction {
+    param(
+        [bool]$PersistAtLogon = $true,
+        [object]$LogQueue = $null
+    )
+    if (-not (Test-IsAdmin)) {
+        Write-AppLog "[ADMIN REQUIRED] Reopen PowerShell as Administrator to install Afterburner & apply GPU OC." $LogQueue
+        return "[ADMIN REQUIRED] Run PowerShell as Administrator."
+    }
+
+    $gpu = Get-NvidiaGpuInfo
+    if (-not $gpu.IsNvidia) {
+        $msg = "[SKIPPED] Detected $($gpu.Vendor) GPU ($($gpu.Name)). Intelligent Auto-OC supports modern NVIDIA GPUs only (AMD/Intel safely avoided)."
+        Write-AppLog $msg $LogQueue
+        return $msg
+    }
+
+    $prof = $gpu.OcProfile
+    Write-AppLog "=== Smart NVIDIA Auto-OC: $($gpu.Name) ===" $LogQueue
+    Write-AppLog "Matched Profile [$($prof.MatchedModel)]: +$($prof.CoreMHz) MHz Core | +$($prof.MemMHz) MHz Mem | $($prof.PowerLimit)% PL (Stock Voltage)" $LogQueue
+    Write-AppLog "Note: $($prof.Note)" $LogQueue
+
+    # 1. Auto-install MSI Afterburner via winget if missing
+    $abExe = Get-AfterburnerExePath
+    if (-not $abExe) {
+        Write-AppLog "MSI Afterburner not found — auto-installing silently via winget..." $LogQueue
+        $wg = Get-Command 'winget' -ErrorAction SilentlyContinue
+        if (-not $wg) {
+            $msg = "[ERROR] winget not found. Install MSI Afterburner manually from https://www.msi.com/Landing/afterburner/graphics-cards and click again."
+            Write-AppLog $msg $LogQueue
+            return $msg
+        }
+        $pkgOrder = if ($prof.WingetId -eq 'Guru3D.Afterburner.Beta') {
+            @('Guru3D.Afterburner.Beta', 'Guru3D.Afterburner')
+        } else {
+            @('Guru3D.Afterburner', 'Guru3D.Afterburner.Beta')
+        }
+        foreach ($pkgId in $pkgOrder) {
+            Write-AppLog "Running: winget install --id $pkgId --silent ..." $LogQueue
+            $proc = Start-Process -FilePath $wg.Source -ArgumentList "install --id $pkgId --silent --accept-package-agreements --accept-source-agreements --disable-interactivity" -Wait -PassThru -WindowStyle Hidden
+            Start-Sleep -Seconds 2
+            Get-Process -Name 'MSIAfterburner','RTSS','RTSSHooksLoader64','EncoderServer','EncoderServer64' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            $abExe = Get-AfterburnerExePath
+            if ($abExe) {
+                Write-AppLog "[OK] MSI Afterburner installed cleanly ($pkgId, exit=$($proc.ExitCode))." $LogQueue
+                break
+            }
+        }
+        if (-not $abExe) {
+            $msg = "[ERROR] Silent winget install did not complete. Download MSI Afterburner from https://www.msi.com/Landing/afterburner/graphics-cards and click again."
+            Write-AppLog $msg $LogQueue
+            return $msg
+        }
+    } else {
+        Write-AppLog "[OK] MSI Afterburner found at $abExe" $LogQueue
+    }
+
+    # 2. Stop any running Afterburner before writing profile
+    Get-Process -Name 'MSIAfterburner','RTSS','RTSSHooksLoader64' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 600
+
+    $abDir   = Split-Path $abExe -Parent
+    $profDir = Join-Path $abDir 'Profiles'
+    if (-not (Test-Path $profDir)) { New-Item -Path $profDir -ItemType Directory -Force | Out-Null }
+
+    $cfgName = $gpu.ProfileFileName
+    if (-not $cfgName) {
+        # Fallback: launch Afterburner once to let it create the exact VEN_10DE*.cfg file
+        Start-Process -FilePath $abExe -ArgumentList '-m'
+        Start-Sleep -Seconds 5
+        Get-Process -Name 'MSIAfterburner' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        $foundCfg = Get-ChildItem -Path $profDir -Filter 'VEN_10DE*.cfg' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($foundCfg) { $cfgName = $foundCfg.Name }
+    }
+    if (-not $cfgName) {
+        $msg = "[ERROR] Could not resolve PCI profile filename for $($gpu.Name)."
+        Write-AppLog $msg $LogQueue
+        return $msg
+    }
+
+    $cfgPath = Join-Path $profDir $cfgName
+    $coreKHz = [int]$prof.CoreMHz * 1000
+    $memKHz  = [int]$prof.MemMHz * 1000
+    $plPct   = [int]$prof.PowerLimit
+
+    $cfgContent = @"
+[Startup]
+Format=2
+PowerLimit=
+CoreClkBoost=
+MemClkBoost=
+[Profile1]
+Format=2
+PowerLimit=$plPct
+CoreClkBoost=$coreKHz
+MemClkBoost=$memKHz
+[Profile2]
+Format=2
+PowerLimit=100
+CoreClkBoost=0
+MemClkBoost=0
+"@
+    Set-Content -Path $cfgPath -Value $cfgContent -Encoding ASCII -Force
+    Write-AppLog "[OK] Wrote GPU profile: $cfgName (Profile1: +$($prof.CoreMHz)/+$($prof.MemMHz)/${plPct}%; Profile2: Stock)" $LogQueue
+
+    # 3. Apply Profile1 & immediately close Afterburner (ZERO background polling!)
+    Write-AppLog "Applying -Profile1 silently via MSIAfterburner.exe..." $LogQueue
+    Start-Process -FilePath $abExe -ArgumentList '-Profile1 -m'
+    Start-Sleep -Seconds 6
+    Get-Process -Name 'MSIAfterburner' -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+    Start-Sleep -Seconds 2
+    Get-Process -Name 'MSIAfterburner','RTSS','RTSSHooksLoader64' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+    # 4. Optional persistent logon task
+    $taskName = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
+    $dataDir  = Join-Path $env:USERPROFILE 'WinCS2Lab'
+    if ($PersistAtLogon) {
+        $logonPs1 = Join-Path $dataDir 'Apply_GPU_OC_AtLogon.ps1'
+        $logonBody = @"
+`$ErrorActionPreference = 'SilentlyContinue'
+`$abExe = '$abExe'
+if (-not (Test-Path `$abExe)) { exit 0 }
+Start-Sleep -Seconds 5
+Start-Process -FilePath `$abExe -ArgumentList '-Profile1 -m'
+Start-Sleep -Seconds 6
+Get-Process MSIAfterburner | ForEach-Object { `$_.CloseMainWindow() | Out-Null }
+Start-Sleep -Seconds 2
+Get-Process MSIAfterburner,RTSS | Stop-Process -Force
+"@
+        Set-Content -Path $logonPs1 -Value $logonBody -Encoding UTF8 -Force
+        $action    = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$logonPs1`""
+        $trigger   = New-ScheduledTaskTrigger -AtLogOn
+        $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
+        $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
+        Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+        Write-AppLog "[OK] Registered logon task '$taskName' (applies OC at login and exits cleanly)." $LogQueue
+    }
+
+    $after = Get-NvidiaGpuInfo
+    Write-AppLog "[LIVE] $($after.Name): Core=$($after.LiveCoreMHz) (Max $($after.LiveMaxCoreMHz)) | Mem=$($after.LiveMemMHz) | PL=$($after.LivePowerLimitW) | Temp=$($after.LiveTempC) | Afterburner Running=False" $LogQueue
+    return "[OK] Applied +$($prof.CoreMHz) Core / +$($prof.MemMHz) Mem / $($prof.PowerLimit)% PL on $($prof.MatchedModel) (Afterburner closed — 0% overhead)!"
+}
+
+function Invoke-RevertNvidiaOverclockAction {
+    param([object]$LogQueue = $null, [switch]$QuietIfMissing)
+    $taskName = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
+    if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
+        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+        Write-AppLog "[OK] Removed logon GPU OC task '$taskName'." $LogQueue
+    }
+    $abExe = Get-AfterburnerExePath
+    if (-not $abExe) {
+        if (-not $QuietIfMissing) { Write-AppLog "[INFO] MSI Afterburner not installed — GPU is already at stock." $LogQueue }
+        return "[INFO] GPU already at stock."
+    }
+    Start-Process -FilePath $abExe -ArgumentList '-Profile2 -m'
+    Start-Sleep -Seconds 5
+    Get-Process -Name 'MSIAfterburner' -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+    Start-Sleep -Seconds 2
+    Get-Process -Name 'MSIAfterburner','RTSS' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Write-AppLog "[OK] Reverted NVIDIA GPU to 100% Stock clocks (Profile2) & closed Afterburner." $LogQueue
+    return "[OK] Reverted GPU to 100% Stock!"
+}
+
+#endregion
+
+#region --- Match-Day Utilities (No-Core-0 Steam, Match Mode, Shader Cache Clean) ---
+
+function Invoke-LaunchSteamNoCore0Action([object]$LogQueue = $null) {
+    $cs2 = Get-SteamAndCs2Paths
+    if (-not $cs2.SteamExe) {
+        Write-AppLog "[ERROR] Steam installation not found." $LogQueue
+        return "[ERROR] Steam not found."
+    }
+    $threads = [Environment]::ProcessorCount
+    # Disable CPU 0 & 1 (Core 0) on systems with >= 8 logical threads; otherwise keep all cores
+    $mask = if ($threads -ge 8) {
+        $all = if ($threads -ge 64) { [uint64]::MaxValue } else { ([uint64]1 -shl $threads) - 1 }
+        $all -band ([uint64]::MaxValue - 3)
+    } else {
+        ([uint64]1 -shl $threads) - 1
+    }
+    $maskHex = ('{0:X}' -f $mask)
+    Write-AppLog "Restarting Steam cleanly with affinity 0x$maskHex (CPUs 2-$($threads - 1), Core 0 freed for OS/DPC)..." $LogQueue
+    Get-Process -Name 'steam','steamwebhelper' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = 'cmd.exe'
+    $psi.Arguments = "/c start `"`" /affinity $maskHex `"$($cs2.SteamExe)`""
+    $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+    [System.Diagnostics.Process]::Start($psi) | Out-Null
+    Write-AppLog "[OK] Steam launched with affinity 0x$maskHex! Launch CS2 from Steam to inherit clean affinity." $LogQueue
+    return "[OK] Steam restarted with affinity 0x$maskHex."
+}
+
+function Invoke-MatchModeAction([object]$LogQueue = $null) {
+    $os1 = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+    $beforeMB = if ($os1) { [math]::Round($os1.FreePhysicalMemory / 1024, 0) } else { 0 }
+
+    $browsers = @('msedge', 'msedgewebview2', 'MicrosoftEdgeUpdate', 'chrome', 'brave', 'opera')
+    foreach ($bn in @('msedge', 'chrome', 'brave', 'opera')) {
+        Get-Process -Name $bn -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+    }
+    Start-Sleep -Milliseconds 700
+    $closed = @()
+    foreach ($bn in $browsers) {
+        $ps = @(Get-Process -Name $bn -ErrorAction SilentlyContinue)
+        if ($ps.Count -gt 0) {
+            $ps | Stop-Process -Force -ErrorAction SilentlyContinue
+            $closed += "$bn ($($ps.Count))"
+        }
+    }
+
+    if (-not ('WinCS2LabMemTrim' -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class WinCS2LabMemTrim {
+    [DllImport("psapi.dll")]
+    public static extern bool EmptyWorkingSet(IntPtr hProcess);
+}
+"@ -ErrorAction SilentlyContinue
+    }
+    $keep = @('cs2','steam','steamservice','faceitclient','faceitservice','ts3client_win64','Discord','audiodg','dwm','powershell','pwsh')
+    $trimmed = 0
+    if ('WinCS2LabMemTrim' -as [type]) {
+        Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -notin $keep -and $_.Handle -ne $null } | ForEach-Object {
+            try { if ([WinCS2LabMemTrim]::EmptyWorkingSet($_.Handle)) { $trimmed++ } } catch {}
+        }
+    }
+    Start-Sleep -Milliseconds 400
+    $os2 = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+    $afterMB = if ($os2) { [math]::Round($os2.FreePhysicalMemory / 1024, 0) } else { 0 }
+    $freedMB = [math]::Max(0, $afterMB - $beforeMB)
+    Write-AppLog "[MATCH MODE] Closed: $(if ($closed.Count -gt 0) { $closed -join ', ' } else { 'None' }) | Trimmed $trimmed idle processes | Free RAM: ${afterMB} MB (+${freedMB} MB)" $LogQueue
+    return "[OK] Match Mode ready! Free RAM: ${afterMB} MB (+${freedMB} MB freed)."
+}
+
+function Invoke-CleanCachesAction([object]$LogQueue = $null) {
+    $targets = @(
+        @{ Name = 'NVIDIA DXCache';      Path = "$env:LOCALAPPDATA\NVIDIA\DXCache" },
+        @{ Name = 'NVIDIA GLCache';      Path = "$env:LOCALAPPDATA\NVIDIA\GLCache" },
+        @{ Name = 'NVIDIA NV_Cache';     Path = "$env:LOCALAPPDATA\NVIDIA Corporation\NV_Cache" },
+        @{ Name = 'DirectX D3DSCache';   Path = "$env:LOCALAPPDATA\D3DSCache" },
+        @{ Name = 'Windows User Temp';   Path = "$env:TEMP" },
+        @{ Name = 'CrashDumps';          Path = "$env:LOCALAPPDATA\CrashDumps" }
+    )
+    $totalMB = 0.0
+    foreach ($t in $targets) {
+        if (-not (Test-Path $t.Path)) { continue }
+        $files = @(Get-ChildItem -Path $t.Path -Recurse -File -Force -ErrorAction SilentlyContinue)
+        $before = ($files | Measure-Object Length -Sum).Sum
+        if (-not $before) { $before = 0 }
+        foreach ($f in $files) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop } catch {} }
+        $after = (Get-ChildItem -Path $t.Path -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+        if (-not $after) { $after = 0 }
+        $freed = [math]::Round([math]::Max(0, ($before - $after) / 1MB), 1)
+        $totalMB += $freed
+        Write-AppLog ("  Cleared {0,-18}: {1:N1} MB freed" -f $t.Name, $freed) $LogQueue
+    }
+    Write-AppLog ("[OK] Total Shader & Temp Cache Freed: {0:N1} MB (Steam & CS2 configs untouched)." -f $totalMB) $LogQueue
+    return ("[OK] Freed {0:N1} MB of GPU shader & temp caches." -f $totalMB)
+}
+
+#endregion
+
+#region --- Dark-Mode WPF Visual Dashboard ---
+
+$script:WpfXaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WinCS2Lab v1.0 - Windows 11 CS2 FPS, Latency &amp; Smart NVIDIA Auto-OC"
+        Width="1220" Height="820" MinWidth="1040" MinHeight="700"
+        WindowStartupLocation="CenterScreen"
+        Background="#0A0E17" Foreground="#F9FAFB" FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="#111827"/>
+            <Setter Property="BorderBrush" Value="#1F2937"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="14"/>
+        </Style>
+        <Style x:Key="ActionBtn" TargetType="Button">
+            <Setter Property="Background" Value="#1F2937"/>
+            <Setter Property="Foreground" Value="#F3F4F6"/>
+            <Setter Property="BorderBrush" Value="#374151"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,9"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.88"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.42"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="HeroBtn" TargetType="Button" BasedOn="{StaticResource ActionBtn}">
+            <Setter Property="Background" Value="#4F46E5"/>
+            <Setter Property="BorderBrush" Value="#818CF8"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Padding" Value="18,10"/>
+        </Style>
+        <Style x:Key="NvidiaBtn" TargetType="Button" BasedOn="{StaticResource ActionBtn}">
+            <Setter Property="Background" Value="#065F46"/>
+            <Setter Property="BorderBrush" Value="#10B981"/>
+            <Setter Property="Foreground" Value="#ECFDF5"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ROW 0: Header & Readiness Score -->
+        <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="16,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="WinCS2Lab" FontSize="22" FontWeight="Bold" Foreground="#22D3EE"/>
+                        <TextBlock Text=" v1.0" FontSize="13" Foreground="#6B7280" VerticalAlignment="Bottom" Margin="4,0,12,2"/>
+                        <Border x:Name="AdminBadge" Background="#1F2937" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="AdminBadgeText" Text="CHECKING..." FontSize="11" FontWeight="Bold" Foreground="#9CA3AF"/>
+                        </Border>
+                        <Border Background="#0C1B2A" BorderBrush="#1E3A5F" BorderThickness="1" CornerRadius="6" Padding="8,2" VerticalAlignment="Center">
+                            <TextBlock Text="FACEIT / VAC / VANGUARD SAFE" FontSize="10.5" FontWeight="Bold" Foreground="#38BDF8"/>
+                        </Border>
+                    </StackPanel>
+                    <WrapPanel Margin="0,7,0,0">
+                        <TextBlock Text="OS: " Foreground="#6B7280" FontSize="12"/>
+                        <TextBlock x:Name="TxtOs" Text="Detecting..." Foreground="#E5E7EB" FontSize="12" Margin="0,0,16,0"/>
+                        <TextBlock Text="CS2: " Foreground="#6B7280" FontSize="12"/>
+                        <TextBlock x:Name="TxtCs2Path" Text="Scanning Steam libraries..." Foreground="#22D3EE" FontWeight="SemiBold" FontSize="12"/>
+                    </WrapPanel>
+                </StackPanel>
+
+                <!-- Readiness Score Badge -->
+                <Border Grid.Column="1" x:Name="ScoreBox" Background="#0F172A" BorderBrush="#334155" BorderThickness="1.5"
+                        CornerRadius="12" Padding="18,6" MinWidth="128" VerticalAlignment="Center">
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="CS2 READINESS" FontSize="9.5" FontWeight="Bold" Foreground="#9CA3AF" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="TxtScore" Text="--%" FontSize="28" FontWeight="ExtraBold" Foreground="#22D3EE" HorizontalAlignment="Center" Margin="0,-2,0,-2"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- ROW 1: 4 Hero Live Hardware Cards -->
+        <Grid Grid.Row="1" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="10"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="10"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="10"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- CPU & Power Card -->
+            <Border Grid.Column="0" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="CPU &amp; POWER PLAN" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF"/>
+                    <TextBlock x:Name="TxtCpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#22D3EE" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtCpuMeta" Text="-- Cores / -- Threads" FontSize="11.5" Foreground="#E5E7EB"/>
+                    <TextBlock x:Name="TxtPowerMeta" Text="Plan: --" FontSize="11" Foreground="#9CA3AF" Margin="0,3,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- GPU & Smart OC Card -->
+            <Border Grid.Column="2" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="GRAPHICS &amp; LIVE CLOCKS" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF"/>
+                    <TextBlock x:Name="TxtGpuName" Text="Detecting..." FontSize="13.5" FontWeight="Bold" Foreground="#10B981" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtGpuClocks" Text="Core: -- | Mem: --" FontSize="11.5" Foreground="#E5E7EB" FontFamily="Consolas"/>
+                    <TextBlock x:Name="TxtGpuTempPl" Text="Power: -- | Temp: --" FontSize="11" Foreground="#9CA3AF" Margin="0,3,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- RAM & Storage Card -->
+            <Border Grid.Column="4" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="MEMORY &amp; STORAGE" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF"/>
+                    <TextBlock x:Name="TxtRamTotal" Text="-- GB RAM" FontSize="15" FontWeight="Bold" Foreground="#A78BFA" Margin="0,4,0,3" FontFamily="Consolas"/>
+                    <TextBlock x:Name="TxtRamFree" Text="Free: -- GB" FontSize="11.5" Foreground="#E5E7EB"/>
+                    <TextBlock x:Name="TxtStorage" Text="SSD/NVMe: Checking..." FontSize="11" Foreground="#9CA3AF" Margin="0,3,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Network & Anti-Cheat Card -->
+            <Border Grid.Column="6" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="NETWORK &amp; ANTI-CHEAT" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF"/>
+                    <TextBlock x:Name="TxtNetSummary" Text="Detecting NIC..." FontSize="13.5" FontWeight="Bold" Foreground="#F59E0B" Margin="0,5,0,3" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtTcpStatus" Text="TCP: -- | Loopback Safe: --" FontSize="11.5" Foreground="#E5E7EB"/>
+                    <TextBlock x:Name="TxtSecurity" Text="VBS/HVCI: -- | Defender: --" FontSize="11" Foreground="#9CA3AF" Margin="0,3,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ROW 2: Left = Live Checklist + Activity Log | Right = Intelligent NVIDIA Auto-OC + Match Tools -->
+        <Grid Grid.Row="2" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.65*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="1*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Column -->
+            <Border Grid.Column="0" Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="1.15*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="0.95*"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="WINDOWS 11 CS2 OPTIMIZATION AUDIT (LIVE)" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF" Margin="0,0,0,8"/>
+
+                    <ListBox x:Name="LstChecklist" Grid.Row="1" Background="#070B12" BorderBrush="#1E293B" BorderThickness="1"
+                             Foreground="#E5E7EB" FontFamily="Consolas" FontSize="11.5" Padding="6"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+
+                    <TextBlock Grid.Row="2" Text="LIVE EXECUTION LOG" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF" Margin="0,10,0,6"/>
+
+                    <TextBox x:Name="TxtLog" Grid.Row="3" Background="#070B12" BorderBrush="#1E293B" BorderThickness="1"
+                             Foreground="#CBD5E1" FontFamily="Consolas" FontSize="11.2" Padding="8"
+                             IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
+                </Grid>
+            </Border>
+
+            <!-- Right Column: Smart NVIDIA Auto-OC + Match-Day Utilities -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="1.35*"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="1*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Intelligent NVIDIA Auto-OC Panel -->
+                <Border Grid.Row="0" Style="{StaticResource Card}" BorderBrush="#065F46">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                            <TextBlock Text="SMART NVIDIA 1-CLICK AUTO-OC" FontSize="11" FontWeight="Bold" Foreground="#34D399"/>
+                            <TextBlock Text="NVIDIA ONLY" FontSize="10" FontWeight="Bold" Foreground="#6EE7B7" HorizontalAlignment="Right"/>
+                        </DockPanel>
+
+                        <StackPanel Grid.Row="1" VerticalAlignment="Center">
+                            <Border Background="#070B12" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                <StackPanel>
+                                    <TextBlock x:Name="TxtOcMatched" Text="Matched GPU: Detecting..." FontSize="12.5" FontWeight="Bold" Foreground="#F3F4F6"/>
+                                    <TextBlock x:Name="TxtOcCurve" Text="Safe Curve: --" FontSize="12" FontWeight="SemiBold" Foreground="#34D399" FontFamily="Consolas" Margin="0,4,0,2"/>
+                                    <TextBlock x:Name="TxtOcNote" Text="Stock voltage only. Auto-installs MSI Afterburner, applies OC, and closes it (0% polling)." FontSize="11" Foreground="#9CA3AF" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxtAbStatus" Text="Afterburner: Checking..." FontSize="11" Foreground="#CBD5E1" Margin="0,5,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <CheckBox x:Name="ChkPersistOc" Content="Persist OC silently at Windows Logon (0% background app)" IsChecked="True" Foreground="#CBD5E1" FontSize="11.5" Margin="2,0,0,6"/>
+                        </StackPanel>
+
+                        <Grid Grid.Row="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.5*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="1*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="BtnSmartOc" Grid.Column="0" Content="1-Click Auto-OC GPU" Style="{StaticResource NvidiaBtn}"/>
+                            <Button x:Name="BtnRevertOc" Grid.Column="2" Content="Stock GPU" Style="{StaticResource ActionBtn}" Foreground="#FBBF24" BorderBrush="#78350F"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- Match-Day Tools Panel -->
+                <Border Grid.Row="2" Style="{StaticResource Card}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="MATCH-DAY UTILITIES (RUN BEFORE QUEUEING)" FontSize="10.5" FontWeight="Bold" Foreground="#9CA3AF" Margin="0,0,0,10"/>
+                        <StackPanel Grid.Row="1" VerticalAlignment="Center">
+                            <Button x:Name="BtnSteamAffinity" Content="Launch Steam (No Core 0 Affinity)" Style="{StaticResource ActionBtn}" Background="#164E63" BorderBrush="#22D3EE" Margin="0,0,0,8"
+                                    ToolTip="Cleanly restarts Steam without CPU 0 &amp; 1 so CS2 inherits clean non-Core-0 affinity with FACEIT AC"/>
+                            <Button x:Name="BtnMatchMode" Content="CS2 Match Mode (Free RAM &amp; Close Browsers)" Style="{StaticResource ActionBtn}" Margin="0,0,0,8"
+                                    ToolTip="Closes heavy browsers and trims idle working sets while keeping Steam, FACEIT AC, TS3 &amp; Discord running"/>
+                            <Button x:Name="BtnCleanCaches" Content="Clean GPU Shader &amp; Temp Caches" Style="{StaticResource ActionBtn}"
+                                    ToolTip="Safely clears NVIDIA DXCache/GLCache, DirectX D3DSCache &amp; Temp without touching Steam/CS2 configs"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- ROW 3: Master Action Bar -->
+        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2" Style="{StaticResource HeroBtn}" Margin="0,0,14,0"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox x:Name="ChkIncludeNet" Content="Include Low-Jitter NIC + Safe BBRv2" IsChecked="True" Foreground="#CBD5E1" FontSize="11.5" Margin="0,0,12,0"/>
+                            <CheckBox x:Name="ChkCloudflareDns" Content="Cloudflare DNS (1.1.1.1)" IsChecked="True" Foreground="#CBD5E1" FontSize="11.5"/>
+                        </StackPanel>
+                        <CheckBox x:Name="ChkDisableNvAudio" Content="Disable unused NVIDIA HDMI Audio (only if separate headset/speakers detected)" IsChecked="True" Foreground="#9CA3AF" FontSize="11" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="BtnRescan" Content="Rescan" Style="{StaticResource ActionBtn}" Margin="0,0,8,0"/>
+                    <Button x:Name="BtnRevertAll" Content="Factory Revert All" Style="{StaticResource ActionBtn}" Foreground="#FBBF24" BorderBrush="#78350F"
+                            ToolTip="Restores every Windows, service, task, network &amp; GPU setting from baseline_backup.json"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ROW 4: Footer -->
+        <DockPanel Grid.Row="4">
+            <TextBlock x:Name="TxtFooter" Text="Scanning hardware &amp; Windows 11 CS2 settings..." FontSize="11.5" Foreground="#6B7280" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+            <ProgressBar x:Name="BarBusy" Width="160" Height="6" IsIndeterminate="True" Visibility="Collapsed" HorizontalAlignment="Right" Background="#1F2937" Foreground="#22D3EE" BorderThickness="0"/>
+        </DockPanel>
+    </Grid>
+</Window>
+"@
+
+function Start-WinCS2LabGui {
+    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+
+    $reader = New-Object System.Xml.XmlNodeReader ([xml]$script:WpfXaml)
+    $win    = [Windows.Markup.XamlReader]::Load($reader)
+
+    if ($TestGuiLoad) {
+        Write-Host "WinCS2Lab WPF XAML Load & Control Binding: PASS!"
+        $win.Close()
+        return
+    }
+
+    $ctl = @{}
+    foreach ($name in @(
+        'AdminBadge','AdminBadgeText','TxtOs','TxtCs2Path','ScoreBox','TxtScore',
+        'TxtCpuName','TxtCpuMeta','TxtPowerMeta','TxtGpuName','TxtGpuClocks','TxtGpuTempPl',
+        'TxtRamTotal','TxtRamFree','TxtStorage','TxtNetSummary','TxtTcpStatus','TxtSecurity',
+        'LstChecklist','TxtLog','TxtOcMatched','TxtOcCurve','TxtOcNote','TxtAbStatus','ChkPersistOc',
+        'BtnSmartOc','BtnRevertOc','BtnSteamAffinity','BtnMatchMode','BtnCleanCaches',
+        'BtnOptimizeAll','ChkIncludeNet','ChkCloudflareDns','ChkDisableNvAudio','BtnRescan','BtnRevertAll',
+        'TxtFooter','BarBusy'
+    )) {
+        $ctl[$name] = $win.FindName($name)
+    }
+
+    $brushConv = New-Object Windows.Media.BrushConverter
+    $isAdmin = Test-IsAdmin
+    if ($isAdmin) {
+        $ctl.AdminBadge.Background = $brushConv.ConvertFrom('#064E3B')
+        $ctl.AdminBadgeText.Text = 'ADMIN MODE'
+        $ctl.AdminBadgeText.Foreground = $brushConv.ConvertFrom('#34D399')
+    } else {
+        $ctl.AdminBadge.Background = $brushConv.ConvertFrom('#451A03')
+        $ctl.AdminBadgeText.Text = 'READ-ONLY (Run as Admin to apply)'
+        $ctl.AdminBadgeText.Foreground = $brushConv.ConvertFrom('#FBBF24')
+    }
+
+    $state = [hashtable]::Synchronized(@{
+        Busy      = $false
+        Snapshot  = $null
+        SnapDirty = $false
+        StatusMsg = 'Scanning hardware & Windows 11 CS2 optimization state...'
+        LogQueue  = [System.Collections.Concurrent.ConcurrentQueue[string]]::new()
+        ActivePs  = $null
+        ActiveAr  = $null
+    })
+
+    # Collect our functions so background runspaces can invoke them cleanly without freezing WPF
+    $funcNames = @(
+        'Get-WinCS2ServiceTargets','Get-WinCS2TaskTargets','Test-IsAdmin','Write-AppLog',
+        'Get-SteamAndCs2Paths','Get-ActiveEthernetAdapter','Test-WifiIsActive','Get-AfterburnerExePath',
+        'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-SystemAuditSnapshot',
+        'Test-LoopbackTcp','Wait-NicUp','Invoke-ApplyNvidiaDrsCs2Profile','Save-BaselineOnce',
+        'Invoke-FullCs2OptimizeAction','Invoke-FactoryRevertAction',
+        'Invoke-SmartNvidiaOverclockAction','Invoke-RevertNvidiaOverclockAction',
+        'Invoke-LaunchSteamNoCore0Action','Invoke-MatchModeAction','Invoke-CleanCachesAction'
+    )
+    $funcDefs = @{}
+    foreach ($fn in $funcNames) {
+        $cmd = Get-Command -Name $fn -CommandType Function -ErrorAction SilentlyContinue
+        if ($cmd) { $funcDefs[$fn] = $cmd.ScriptBlock }
+    }
+
+    $runInBackground = {
+        param([string]$StatusTitle, [scriptblock]$WorkScript, [object[]]$WorkArgs)
+        if ($state.Busy) { return }
+        $state.Busy = $true
+        $state.StatusMsg = $StatusTitle
+
+        $iss = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
+        foreach ($kv in $funcDefs.GetEnumerator()) {
+            $iss.Commands.Add((New-Object System.Management.Automation.Runspaces.SessionStateFunctionEntry($kv.Key, $kv.Value.ToString())))
+        }
+        $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace($iss)
+        $rs.Open()
+        $ps = [PowerShell]::Create()
+        $ps.Runspace = $rs
+        $null = $ps.AddScript($WorkScript)
+        foreach ($a in $WorkArgs) { $null = $ps.AddArgument($a) }
+        $state.ActivePs = $ps
+        $state.ActiveAr = $ps.BeginInvoke()
+    }
+
+    $applySnapshotToUi = {
+        param($s)
+        if (-not $s) { return }
+        $ctl.TxtOs.Text = $s.OsCaption
+        $ctl.TxtCs2Path.Text = if ($s.Cs2.Cs2Exe) { $s.Cs2.Cs2Dir } else { 'CS2 not detected (will still apply all Windows 11 & Network tweaks)' }
+
+        $ctl.TxtScore.Text = "$($s.Score)%"
+        $scoreColor = if ($s.Score -ge 90) { '#10B981' } elseif ($s.Score -ge 60) { '#22D3EE' } else { '#F59E0B' }
+        $ctl.TxtScore.Foreground = $brushConv.ConvertFrom($scoreColor)
+        $ctl.ScoreBox.BorderBrush = $brushConv.ConvertFrom($scoreColor)
+
+        $ctl.TxtCpuName.Text = $s.CpuName
+        $archTag = if ($s.IsX3D) { 'AMD X3D V-Cache' } elseif ($s.IsAmd) { 'AMD Ryzen' } elseif ($s.IsHybridIntel) { 'Intel Hybrid P+E' } else { 'Desktop CPU' }
+        $ctl.TxtCpuMeta.Text = "$($s.Cores)C / $($s.Threads)T  ($archTag)"
+        $ctl.TxtPowerMeta.Text = "Active Plan: $($s.ActivePlanName)"
+
+        $ctl.TxtGpuName.Text = $s.Gpu.Name
+        if ($s.Gpu.IsNvidia) {
+            $ctl.TxtGpuName.Foreground = $brushConv.ConvertFrom('#10B981')
+            $ctl.TxtGpuClocks.Text = "Core: $($s.Gpu.LiveCoreMHz) | Mem: $($s.Gpu.LiveMemMHz)"
+            $ctl.TxtGpuTempPl.Text = "PL: $($s.Gpu.LivePowerLimitW) | Temp: $($s.Gpu.LiveTempC) | Drv $($s.Gpu.DriverVersion)"
+            $p = $s.Gpu.OcProfile
+            $ctl.TxtOcMatched.Text = "Detected: $($p.MatchedModel)"
+            $ctl.TxtOcCurve.Text = "+$($p.CoreMHz) MHz Core  |  +$($p.MemMHz) MHz Mem  |  $($p.PowerLimit)% PL"
+            $ctl.TxtOcNote.Text = "$($p.Note). Stock voltage only; closes Afterburner after apply (0% overhead)."
+            $abState = if ($s.Gpu.AfterburnerExe) { 'Installed' } else { 'Auto-installs via winget on click' }
+            $taskState = if ($s.Gpu.OcTaskRegistered) { 'Logon OC Active' } else { 'Logon OC Off' }
+            $ctl.TxtAbStatus.Text = "Afterburner: $abState  |  $taskState"
+            $ctl.BtnSmartOc.IsEnabled = (-not $state.Busy)
+            $ctl.BtnRevertOc.IsEnabled = (-not $state.Busy)
+        } else {
+            $ctl.TxtGpuName.Foreground = $brushConv.ConvertFrom('#F59E0B')
+            $ctl.TxtGpuClocks.Text = "$($s.Gpu.Vendor) GPU Detected"
+            $ctl.TxtGpuTempPl.Text = "Driver: $($s.Gpu.DriverVersion)"
+            $ctl.TxtOcMatched.Text = "$($s.Gpu.Vendor) GPU — NVIDIA Auto-OC Skipped"
+            $ctl.TxtOcCurve.Text = "Safe Guard Active (NVIDIA GPUs Only)"
+            $ctl.TxtOcNote.Text = "AMD Radeon & Intel GPUs are automatically avoided to prevent incompatible profiles. All Windows 11 & CS2 tweaks still work 100%!"
+            $ctl.TxtAbStatus.Text = "Afterburner Auto-OC disabled for non-NVIDIA GPU"
+            $ctl.BtnSmartOc.IsEnabled = $false
+            $ctl.BtnRevertOc.IsEnabled = $false
+        }
+
+        $ctl.TxtRamTotal.Text = "$($s.RamGb) GB DDR RAM"
+        $ctl.TxtRamFree.Text  = "Free Now: $($s.FreeRamGb) GB"
+        $ctl.TxtStorage.Text  = "SSD / NVMe Detected: $(if ($s.HasSsd) { 'Yes (Prefetch Off Ready)' } else { 'No' })"
+
+        $ctl.TxtNetSummary.Text = if ($s.Nic) { "$($s.Nic.Name) ($($s.Nic.LinkSpeed))" } elseif ($s.WifiActive) { 'Wi-Fi Active (No Wired Ethernet)' } else { 'No Active NIC' }
+        $ctl.TxtTcpStatus.Text  = "TCP: $($s.Congestion) | Loopback Fix: $(if ($s.LoopbackSafe) { 'ON' } else { 'OFF' })"
+        $ctl.TxtSecurity.Text   = "VBS/HVCI: $(if ($s.VbsOn) { 'ON' } else { 'Off' }) | Defender: $(if ($s.DefenderOn) { 'ON' } else { 'Off' }) | FACEIT: $(if ($s.FaceitPresent) { 'Found' } else { '--' })"
+
+        $ctl.LstChecklist.Items.Clear()
+        foreach ($item in $s.Checklist) {
+            $tag = if ($item.Ok) { '[OK]  ' } else { '[TODO]' }
+            $tb = New-Object Windows.Controls.TextBlock
+            $tb.Text = ("{0} {1,-30}  {2}" -f $tag, $item.Category, $item.Detail)
+            $tb.Foreground = $brushConv.ConvertFrom($(if ($item.Ok) { '#34D399' } else { '#FBBF24' }))
+            $tb.Margin = '2,2,2,2'
+            [void]$ctl.LstChecklist.Items.Add($tb)
+        }
+    }
+
+    $triggerScan = {
+        & $runInBackground 'Scanning hardware, GPU OC match, and Windows 11 CS2 state...' {
+            param($st)
+            $st.Snapshot = Get-SystemAuditSnapshot
+            $st.SnapDirty = $true
+            $st.StatusMsg = "Ready. Backup: $(if ($st.Snapshot.HasBackup) { 'Saved (Factory Revert available)' } else { 'Will auto-save before first change' })"
+        } @($state)
+    }
+
+    # Wire up buttons
+    $ctl.BtnRescan.Add_Click({ & $triggerScan })
+
+    $ctl.BtnOptimizeAll.Add_Click({
+        $incNet = [bool]$ctl.ChkIncludeNet.IsChecked
+        $cfDns  = [bool]$ctl.ChkCloudflareDns.IsChecked
+        $nvAud  = [bool]$ctl.ChkDisableNvAudio.IsChecked
+        & $runInBackground 'Applying 1-Click Full Windows 11 CS2 Optimizations...' {
+            param($st, $incNet, $cfDns, $nvAud)
+            $res = Invoke-FullCs2OptimizeAction -IncludeNetwork $incNet -SetCloudflareDns $cfDns -DisableUnusedNvAudio $nvAud -LogQueue $st.LogQueue
+            $st.Snapshot = Get-SystemAuditSnapshot
+            $st.SnapDirty = $true
+            $st.StatusMsg = $res
+        } @($state, $incNet, $cfDns, $nvAud)
+    })
+
+    $ctl.BtnSmartOc.Add_Click({
+        $persist = [bool]$ctl.ChkPersistOc.IsChecked
+        & $runInBackground 'Running Intelligent NVIDIA Auto-OC (installing Afterburner if missing)...' {
+            param($st, $persist)
+            $res = Invoke-SmartNvidiaOverclockAction -PersistAtLogon $persist -LogQueue $st.LogQueue
+            $st.Snapshot = Get-SystemAuditSnapshot
+            $st.SnapDirty = $true
+            $st.StatusMsg = $res
+        } @($state, $persist)
+    })
+
+    $ctl.BtnRevertOc.Add_Click({
+        & $runInBackground 'Reverting NVIDIA GPU to 100% Stock...' {
+            param($st)
+            $res = Invoke-RevertNvidiaOverclockAction -LogQueue $st.LogQueue
+            $st.Snapshot = Get-SystemAuditSnapshot
+            $st.SnapDirty = $true
+            $st.StatusMsg = $res
+        } @($state)
+    })
+
+    $ctl.BtnRevertAll.Add_Click({
+        $ans = [Windows.MessageBox]::Show(
+            'Restore every modified Windows setting, service, scheduled task, network property, and GPU clock back to your original saved baseline?',
+            'WinCS2Lab - Confirm Factory Revert',
+            [Windows.MessageBoxButton]::YesNo,
+            [Windows.MessageBoxImage]::Question
+        )
+        if ($ans -ne [Windows.MessageBoxResult]::Yes) { return }
+        & $runInBackground 'Reverting all settings to original baseline...' {
+            param($st)
+            $res = Invoke-FactoryRevertAction -LogQueue $st.LogQueue
+            $st.Snapshot = Get-SystemAuditSnapshot
+            $st.SnapDirty = $true
+            $st.StatusMsg = $res
+        } @($state)
+    })
+
+    $ctl.BtnSteamAffinity.Add_Click({
+        & $runInBackground 'Restarting Steam cleanly without Core 0...' {
+            param($st)
+            $st.StatusMsg = Invoke-LaunchSteamNoCore0Action -LogQueue $st.LogQueue
+        } @($state)
+    })
+
+    $ctl.BtnMatchMode.Add_Click({
+        & $runInBackground 'Running CS2 Match Mode (freeing RAM & trimming idle apps)...' {
+            param($st)
+            $res = Invoke-MatchModeAction -LogQueue $st.LogQueue
+            $st.Snapshot = Get-SystemAuditSnapshot
+            $st.SnapDirty = $true
+            $st.StatusMsg = $res
+        } @($state)
+    })
+
+    $ctl.BtnCleanCaches.Add_Click({
+        & $runInBackground 'Cleaning GPU shader & temporary caches...' {
+            param($st)
+            $st.StatusMsg = Invoke-CleanCachesAction -LogQueue $st.LogQueue
+        } @($state)
+    })
+
+    # 120ms UI refresh timer
+    $timer = New-Object Windows.Threading.DispatcherTimer
+    $timer.Interval = [TimeSpan]::FromMilliseconds(120)
+    $timer.Add_Tick({
+        # Drain log lines
+        $line = $null
+        $appended = $false
+        while ($state.LogQueue.TryDequeue([ref]$line)) {
+            $ctl.TxtLog.AppendText("$line`r`n")
+            $appended = $true
+        }
+        if ($appended) { $ctl.TxtLog.ScrollToEnd() }
+
+        # Check background worker completion
+        if ($state.Busy -and $state.ActiveAr -and $state.ActiveAr.IsCompleted) {
+            try {
+                $null = $state.ActivePs.EndInvoke($state.ActiveAr)
+                if ($state.ActivePs.Streams.Error.Count -gt 0) {
+                    foreach ($e in $state.ActivePs.Streams.Error) {
+                        $ctl.TxtLog.AppendText("[WARN] $($e.Exception.Message)`r`n")
+                    }
+                    $ctl.TxtLog.ScrollToEnd()
+                }
+            } catch {
+                $ctl.TxtLog.AppendText("[ERROR] $($_.Exception.Message)`r`n")
+                $ctl.TxtLog.ScrollToEnd()
+            } finally {
+                try { $state.ActivePs.Runspace.Close(); $state.ActivePs.Dispose() } catch {}
+                $state.ActivePs = $null
+                $state.ActiveAr = $null
+                $state.Busy = $false
+            }
+        }
+
+        $ctl.TxtFooter.Text = $state.StatusMsg
+        $ctl.BarBusy.Visibility = if ($state.Busy) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+
+        $canClick = (-not $state.Busy)
+        foreach ($btnName in @('BtnOptimizeAll','BtnRescan','BtnRevertAll','BtnSteamAffinity','BtnMatchMode','BtnCleanCaches')) {
+            $ctl[$btnName].IsEnabled = $canClick
+        }
+        if ($state.Snapshot) {
+            $ctl.BtnSmartOc.IsEnabled  = ($canClick -and $state.Snapshot.Gpu.IsNvidia)
+            $ctl.BtnRevertOc.IsEnabled = ($canClick -and $state.Snapshot.Gpu.IsNvidia)
+        }
+
+        if ($state.SnapDirty) {
+            $state.SnapDirty = $false
+            & $applySnapshotToUi $state.Snapshot
+        }
+    })
+
+    $win.Add_Closing({
+        $timer.Stop()
+        if ($state.ActivePs) {
+            try { $state.ActivePs.Stop(); $state.ActivePs.Runspace.Close(); $state.ActivePs.Dispose() } catch {}
+        }
+    })
+
+    $ctl.TxtLog.AppendText("WinCS2Lab v$($script:Version) ready. Backups stored in: $($script:DataDir)`r`n")
+    $timer.Start()
+    & $triggerScan
+    $null = $win.ShowDialog()
+}
+
+#endregion
+
+#region --- CLI / Headless Entry Points ---
+
+function Show-CliAudit {
+    $s = Get-SystemAuditSnapshot
+    Write-Host "`n=== WinCS2Lab v$($script:Version) System Audit (Readiness: $($s.Score)%) ===" -ForegroundColor Cyan
+    Write-Host "  OS      : $($s.OsCaption)"
+    Write-Host "  CPU     : $($s.CpuName) ($($s.Cores)C/$($s.Threads)T)"
+    Write-Host "  GPU     : $($s.Gpu.Name) (NVIDIA=$($s.Gpu.IsNvidia) | Core=$($s.Gpu.LiveCoreMHz) | Mem=$($s.Gpu.LiveMemMHz))"
+    if ($s.Gpu.IsNvidia -and $s.Gpu.OcProfile) {
+        $p = $s.Gpu.OcProfile
+        Write-Host "  SmartOC : [$($p.MatchedModel)] +$($p.CoreMHz) Core / +$($p.MemMHz) Mem / $($p.PowerLimit)% PL" -ForegroundColor Green
+    }
+    Write-Host "  RAM     : $($s.RamGb) GB ($($s.FreeRamGb) GB Free) | SSD/NVMe=$($s.HasSsd)"
+    Write-Host "  CS2     : $(if ($s.Cs2.Cs2Exe) { $s.Cs2.Cs2Exe } else { 'Not found' })"
+    Write-Host "  Network : $(if ($s.Nic) { "$($s.Nic.Name) ($($s.Nic.LinkSpeed))" } else { 'None' }) | TCP=$($s.Congestion) | LoopbackSafe=$($s.LoopbackSafe)"
+    Write-Host "  Safety  : VBS/HVCI=$($s.VbsOn) | DefenderRTP=$($s.DefenderOn) | FACEIT=$($s.FaceitPresent)"
+    Write-Host ""
+    foreach ($c in $s.Checklist) {
+        $col = if ($c.Ok) { 'Green' } else { 'Yellow' }
+        $tag = if ($c.Ok) { '[OK]  ' } else { '[TODO]' }
+        Write-Host ("  {0} {1,-30} {2}" -f $tag, $c.Category, $c.Detail) -ForegroundColor $col
+    }
+}
+
+if ($AuditOnly)  { Show-CliAudit; return }
+if ($ApplyAll)   { Write-Host (Invoke-FullCs2OptimizeAction); return }
+if ($ApplyGpuOC) { Write-Host (Invoke-SmartNvidiaOverclockAction); return }
+if ($Revert)     { Write-Host (Invoke-FactoryRevertAction); return }
+
+# Default: Launch Visual Dark-Mode WPF Dashboard
+Start-WinCS2LabGui
+#endregion
