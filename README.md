@@ -23,7 +23,7 @@ Press **Win + X** &rarr; **Terminal (Admin)** and run:
 irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 ```
 
-> All **13 default fine-tuning modules** are enabled for instant **1-Click Optimize** — or click **Customize (13/14)** anytime to uncheck anything you prefer to skip (such as CS2 video config, shader cleanup, Cloudflare DNS, Network, or low-impact edge-case tweaks). Auto-creates a System Restore Point + full JSON & CS2 config backup with **1-Click Factory Revert**.
+> All **14 default fine-tuning modules** (including **Native Persistent NVIDIA GPU Auto-OC** with zero MSI Afterburner open or on startup) are enabled for instant **1-Click Optimize** — or click **Customize (14/15)** anytime to toggle anything you prefer. Auto-creates a System Restore Point + full JSON & CS2 config backup with **1-Click Factory Revert**.
 
 ---
 
@@ -40,7 +40,7 @@ Let's be completely upfront about what to expect:
 | Category | Expected Impact | Technical Explanation & Trade-Off |
 | :--- | :--- | :--- |
 | **Penalty Software Audit (RGB / Overlays / AV / Clippers)** | **Up to +10–25% P1 FPS (on bloated PCs)** | Appears **only if you have installed penalty software** (`Overwolf`, `Medal`, `Armoury Crate`, `iCUE`, `Discord`, `Wallpaper Engine`, `Norton/McAfee`, etc.), showing each app's estimated `%` drain + 1-click shortcut to Windows Uninstall Apps. Never auto-uninstalls user apps. |
-| **Smart NVIDIA Stock-Voltage Auto-OC** | **High (+4–8% GPU FPS)** | Real hardware clock/memory headroom when GPU-bound, then closes MSI Afterburner immediately (0% background polling). Skips AMD/Intel safely. |
+| **Smart Native NVIDIA Stock-Voltage Auto-OC** *(Included in 1-Click)* | **High (+4–8% GPU FPS)** | Auto-matches your exact NVIDIA GPU curve and applies it directly through the **native NVIDIA driver (`nvml.dll`)** — persistent across every reboot via a silent SYSTEM task with **ZERO MSI Afterburner open or starting with Windows** (0% overhead). Auto-skipped safely on AMD/Intel GPUs. |
 | **Sensor-Polling Guard & Match Mode** | **Moderate (1% Lows / Stutters)** | Stopping background hardware polling (`HWiNFO`, `RTSS`, `Afterburner`, `Overwolf`, `iCUE`) and heavy browsers removes real PCIe/SMBus frametime hitches. |
 | **Display MPO ON, Flip-Model, Raw Mouse & Balanced Power Plan** | **Real Hygiene / Anti-Stutter** | Fixes common misconfigurations (like broken "Ultimate Performance" plans on AMD X3D / Intel Hybrid CPUs, Pointer Precision acceleration, Game DVR, or disabled MPO). |
 | **Safe Services, Scheduled Tasks & Debloat** | **Small / Consistency** | Won't raise average FPS; prevents random mid-match background telemetry/update CPU wakes and saves ~50–150 MB RAM. |
