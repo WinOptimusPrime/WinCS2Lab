@@ -1767,7 +1767,7 @@ function Get-DefaultOptimizeOptions {
         CloudflareDns     = $true
         CleanShaderCaches = $true
         Core0Shortcut     = $is8C16T
-        LockLink1Gbps     = $false
+        LockLink1Gbps     = $true
     }
 }
 
@@ -3435,8 +3435,8 @@ $script:WpfXaml = @"
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button x:Name="BtnCustomize" Content="Customize (14/15)" Style="{StaticResource ActionBtn}" Height="36"
-                            ToolTip="All default optimal modules (including Native NVIDIA Auto-OC) are enabled; click to customize."/>
+                    <Button x:Name="BtnCustomize" Content="Customize (15/15)" Style="{StaticResource ActionBtn}" Height="36"
+                            ToolTip="All 15 default optimal modules (including Native NVIDIA Auto-OC &amp; 1.0 Gbps Low-Jitter Link) are enabled; click to customize."/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -3618,7 +3618,7 @@ $script:CustomizeXaml = @"
 
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
             <TextBlock x:Name="ModTitle" Text="Customize 1-Click Optimize Modules" FontSize="17" FontWeight="Bold" Foreground="#F4F4F5"/>
-            <TextBlock x:Name="ModSub" Text="13 universal improvements are checked by default; 1 ISP-specific option (1.0 Gbps link lock) is opt-in only." FontSize="12" Foreground="#A1A1AA" Margin="0,3,0,0"/>
+            <TextBlock x:Name="ModSub" Text="All 15 optimal modules are checked by default (8C/16T+); uncheck anything you prefer to skip." FontSize="12" Foreground="#A1A1AA" Margin="0,3,0,0"/>
         </StackPanel>
 
         <Border Grid.Row="1" Background="#111114" BorderBrush="#27272A" BorderThickness="1" CornerRadius="10" Padding="14,12">
@@ -3666,8 +3666,8 @@ $script:CustomizeXaml = @"
                     <CheckBox x:Name="OptCore0Shortcut" Content="Default Steam &amp; CS2 Shortcut Launch Without Core 0 (CPUs 0 &amp; 1 Off on 8C/16T+)" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="On every 8C/16T+ CPU, patches Steam shortcuts, auto-start &amp; CS2 steam:// protocol so opening Steam OR double-clicking your CS2 Desktop shortcut always disables Core 0 (CPUs 0 &amp; 1) automatically (100% reverted on Factory Revert)." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptLockLink1Gbps" Content="[Opt-In] Negotiate 1.0 Gbps Full Duplex (2.5GbE+ NIC on ~1 Gbps Fiber Only)" Style="{StaticResource OptChk}" Foreground="#FBBF24"/>
-                    <TextBlock Text="Unchecked by default. Only for 2.5GbE+ NICs on ~1 Gbps over-provisioned ISP plans where &gt;1G bursts hit the ISP BNG policer (+20-35 ms loaded download bufferbloat). Zero effect on unloaded ping; leave OFF if you have &gt;1 Gbps internet or an SQM/CAKE router." Style="{StaticResource OptSub}" Margin="22,0,0,2"/>
+                    <CheckBox x:Name="OptLockLink1Gbps" Content="Negotiate 1.0 Gbps Full Duplex (Lower Jitter &amp; Bufferbloat on 2.5GbE+ NICs)" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Checked by default. Caps 2.5GbE/5GbE/10GbE Ethernet links to 1.0 Gbps Full Duplex to tame bursty ISP/router queuing and cut loaded jitter even on faster plans (auto-skipped on &lt;=1G NICs; uncheck if you want multi-gig downloads; 100% restored on Factory Revert)." Style="{StaticResource OptSub}" Margin="22,0,0,2"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>
@@ -4008,9 +4008,9 @@ function Start-WinCS2LabGui {
             $dlg.Title = & $u 'Personalizar M\u00F3dulos en 1 Clic - WinCS2Lab'
             $dlg.FindName('ModTitle').Text = & $u 'Personalizar M\u00F3dulos de Optimizaci\u00F3n (1 Clic)'
             $dlg.FindName('ModSub').Text   = if ($is8C16TNow) {
-                & $u '13 mejoras \u00F3ptimas marcadas por defecto; 1 opci\u00F3n espec\u00EDfica de ISP (enlace 1.0 Gbps) es opcional.'
+                & $u 'Los 15 m\u00F3dulos \u00F3ptimos est\u00E1n marcados por defecto; desmarca cualquiera que prefieras omitir.'
             } else {
-                & $u '12 mejoras universales marcadas por defecto; Core 0 OFF y enlace 1.0 Gbps son opcionales en tu CPU.'
+                & $u '14 mejoras universales marcadas por defecto; Core 0 OFF es opcional en CPUs <8C/16T.'
             }
             $dlg.FindName('BtnSelectAll').Content    = 'Recomendados por Defecto'
             $dlg.FindName('BtnFpsOnly').Content      = 'Solo FPS (Sin Red)'
@@ -4034,9 +4034,9 @@ function Start-WinCS2LabGui {
             } else {
                 & $u '[Opcional - Puede no ser \u00F3ptimo en tu PC] Abrir Steam y CS2 Sin Core 0 (<8C/16T)'
             }
-            $dlg.FindName('OptLockLink1Gbps').Content = '[Opcional] Negociar 1.0 Gbps Full Duplex (Solo NIC 2.5G+ en fibra ~1G)'
+            $dlg.FindName('OptLockLink1Gbps').Content = 'Negociar 1.0 Gbps Full Duplex (Menor Jitter y Bufferbloat en NICs 2.5GbE+)'
         } elseif (-not $is8C16TNow) {
-            $dlg.FindName('ModSub').Text = '12 universal improvements are checked by default; Core 0 exclusion & 1.0 Gbps link lock are opt-in on your CPU.'
+            $dlg.FindName('ModSub').Text = '14 universal improvements are checked by default; Core 0 exclusion is opt-in on <8C/16T CPUs.'
             $dlg.FindName('OptCore0Shortcut').Content = '[Optional - May Not Be Optimal on Your PC] Launch Steam & CS2 Without Core 0 (<8C/16T)'
         }
         if (-not $is8C16TNow) {
