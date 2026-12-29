@@ -4,7 +4,7 @@
 
 **Enthusiast Windows 11 CS2 Fine-Tuning, Low-Jitter Network & Smart NVIDIA Auto-OC Suite**
 
-[![Version](https://img.shields.io/badge/version-v1.5.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
+[![Version](https://img.shields.io/badge/version-v1.6.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
 [![Platform](https://img.shields.io/badge/Windows_11-PowerShell_5.1%2B-18181B?style=flat-square&logo=windows11&logoColor=white)](https://winoptimusprime.github.io/WinCS2Lab/)
 [![Anti-Cheat](https://img.shields.io/badge/FACEIT_%7C_VAC_%7C_Vanguard-100%25_Safe-10B981?style=flat-square)](#safety--anti-cheat-guarantees)
 [![License](https://img.shields.io/badge/License-MIT-27272A?style=flat-square)](LICENSE)
@@ -67,8 +67,8 @@ Let's be completely upfront so nobody wastes time expecting miracles:
       <ul>
         <li>Disables Windows Mouse Acceleration (<code>Pointer Precision OFF</code>) &amp; StickyKeys / FilterKeys mid-clutch popups</li>
         <li>Keeps Windows 11 <strong>MPO</strong> ON, removes <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code>, enables DirectX Flip-Model &amp; CS2 High-Performance GPU</li>
-        <li>Game Mode ON, Game Bar &amp; DVR OFF, DWM Transparency OFF, Widgets / Bing Search / Copilot / silent BitLocker auto-encrypt OFF</li>
-        <li>Removes safe consumer bloat &amp; Recall (<strong>never touches</strong> Store, Xbox, OneDrive, Outlook, Photos, Snipping Tool, or Hello)</li>
+        <li>Game Mode ON, Machine &amp; User Game DVR OFF, DWM Transparency OFF, Telemetry / Windows AI (Recall, Click-to-Do, AI Actions) / Edge Startup Boost &amp; Background Mode / Web Search / Widgets / Copilot OFF (preserves Edge passwords &amp; Clipboard History)</li>
+        <li>Removes <strong>21 safe consumer bloat apps</strong> &amp; Recall (<strong>never touches</strong> Store, Xbox, OneDrive, Outlook, Photos, Snipping Tool, Printers, Local Search, or Hello)</li>
       </ul>
     </td>
   </tr>
@@ -78,7 +78,7 @@ Let's be completely upfront so nobody wastes time expecting miracles:
       <ul>
         <li><code>DisablePagingExecutive=1</code> (&ge;16 GB), disables Memory Compression (&ge;24 GB) &amp; legacy disk Prefetch on SSD/NVMe</li>
         <li><code>GlobalTimerResolutionRequests=1</code>, <code>PowerThrottlingOff=1</code>, MMCSS Games High Priority, HD Audio PCI MSI Mode</li>
-        <li>Trims <strong>21 safe background services</strong> (protects Wi-Fi on laptops) &amp; disables <strong>43 periodic CPU-spike scheduled tasks</strong></li>
+        <li>Trims <strong>30 safe background services</strong> (including <code>DiagTrack</code>, <code>WerSvc</code>, <code>WSAIFabricSvc</code>, <code>SysMain</code> — protects Wi-Fi, Printers &amp; Search) &amp; disables <strong>54 periodic telemetry/CPU-spike scheduled tasks</strong></li>
         <li>Tunes <code>cs2.exe</code> NVIDIA DRS profile (Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off) &amp; adds CS2/FACEIT Defender exclusions</li>
       </ul>
     </td>
@@ -86,7 +86,7 @@ Let's be completely upfront so nobody wastes time expecting miracles:
       <h3>Low-Jitter Network &amp; Safe Win11 BBRv2</h3>
       <ul>
         <li>Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, Power Saving, LSOv2, RSC &amp; <code>ms_pacer</code> while keeping HW Checksums ON</li>
-        <li>Sets optimal <code>TX=512</code>, <code>PowerDownPll=0</code>, <code>PnPCapabilities=24</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS</li>
+        <li>Sets optimal <code>TX=512 / RX=512</code>, High NIC IRQ priority, <code>PowerDownPll=0</code>, <code>PnPCapabilities=24</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS</li>
         <li><strong>Safe BBRv2 + Kernel Pacing (<code>always</code>):</strong> Disables IPv4/IPv6 <code>loopbacklargemtu</code> first, runs <strong>6 live loopback stress tests</strong>, and auto-rolls back to CUBIC if anything fails</li>
       </ul>
     </td>
