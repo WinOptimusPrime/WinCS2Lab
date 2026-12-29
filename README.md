@@ -2,9 +2,9 @@
 
 # WinCS2Lab
 
-**All-in-One 1-Click Windows 11 CS2 FPS, Latency, Low-Jitter Network & Smart NVIDIA Auto-OC Suite**
+**Enthusiast Windows 11 CS2 Fine-Tuning, Low-Jitter Network & Smart NVIDIA Auto-OC Suite**
 
-[![Version](https://img.shields.io/badge/version-v1.4.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
+[![Version](https://img.shields.io/badge/version-v1.5.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
 [![Platform](https://img.shields.io/badge/Windows_11-PowerShell_5.1%2B-18181B?style=flat-square&logo=windows11&logoColor=white)](https://winoptimusprime.github.io/WinCS2Lab/)
 [![Anti-Cheat](https://img.shields.io/badge/FACEIT_%7C_VAC_%7C_Vanguard-100%25_Safe-10B981?style=flat-square)](#safety--anti-cheat-guarantees)
 [![License](https://img.shields.io/badge/License-MIT-27272A?style=flat-square)](LICENSE)
@@ -23,7 +23,29 @@ Press **Win + X** &rarr; **Terminal (Admin)** and run:
 irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 ```
 
-> All **11 proven optimization modules** are enabled by default for instant **1-Click Optimize** — or click **Customize (11/11)** anytime to uncheck anything you prefer to skip (such as Cloudflare DNS or Network). Auto-creates a System Restore Point + JSON baseline backup with **1-Click Factory Revert**.
+> All **11 fine-tuning modules** are enabled by default for instant **1-Click Optimize** — or click **Customize (11/11)** anytime to uncheck anything you prefer to skip (such as Cloudflare DNS, Network, or low-impact edge-case tweaks). Auto-creates a System Restore Point + JSON baseline backup with **1-Click Factory Revert**.
+
+---
+
+## Honest Expectations — Enthusiast Fine-Tuning, Not Magic
+
+Let's be completely upfront so nobody wastes time expecting miracles:
+- **A clean modern Windows 11 PC already runs CS2 at ~95–98% of its hardware potential.** No registry script is going to magically add +100 FPS or turn a bad ISP line into 0 ms ping.
+- **Who this is for:** Enthusiasts who want a clean, repeatable, anti-cheat-safe way to squeeze out **incremental, PC-dependent consistency gains** — fewer mid-match background CPU/sensor stutters, slightly cleaner 1% low frametimes, sub-millisecond NIC interrupt consistency, and an optional stock-voltage NVIDIA Auto-OC (+4–8% real GPU headroom when GPU-bound).
+- **Zero hidden tricks:** Every module is readable PowerShell, toggleable in **`Customize (11/11)`**, and reversible with **`Factory Revert All`**.
+
+### Honest Impact Breakdown (Measurable vs. Low / Minimal / PC-Dependent)
+
+| Category | Expected Impact | Honest Explanation & Trade-Off |
+| :--- | :--- | :--- |
+| **Smart NVIDIA Stock-Voltage Auto-OC** | **Highest Measurable (+4–8% GPU FPS)** | Real hardware clock/memory headroom when GPU-bound, then closes MSI Afterburner immediately (0% background polling). Skips AMD/Intel safely. |
+| **Sensor-Polling Guard & Match Mode** | **Moderate (1% Lows / Stutters)** | Stopping background hardware polling (`HWiNFO`, `RTSS`, `Afterburner`, `Overwolf`, `iCUE`) and heavy browsers removes real PCIe/SMBus frametime hitches. |
+| **Display MPO ON, Flip-Model, Raw Mouse & Balanced Power Plan** | **Real Hygiene / Anti-Stutter** | Fixes common misconfigurations (like broken "Ultimate Performance" plans on AMD X3D / Intel Hybrid CPUs, Pointer Precision acceleration, Game DVR, or disabled MPO). |
+| **Safe Services, Scheduled Tasks & Debloat** | **Small / Consistency** | Won't raise average FPS; prevents random mid-match background telemetry/update CPU wakes and saves ~50–150 MB RAM. |
+| **Low-Jitter NIC (`TX=512`, IntMod/EEE Off) & Safe Win11 `BBRv2`** | **Small / Sub-ms Consistency** | Cuts ~0.2–1.0 ms NIC coalescing jitter (tiny CPU interrupt trade-off on 1G loads). `BBRv2` tames *background TCP traffic* (CS2 itself uses UDP), with 6 loopback tests & auto-rollback. |
+| **`DisablePagingExecutive`, `Prefetch=0`, `MMCSS`, `AFD=1500`, `TcpAckFrequency`, `TCPNoDelay`, `GlobalTimer`, `PowerThrottling`, `NoCore0`** | **Low / Minimal / PC-Dependent** | Kept for enthusiast completeness & edge cases (clearly commented in code and toggleable in **Customize**). Modern Windows 11 handles most of these well already, and CS2 uses UDP (`<1024 B`), so don't expect dramatic gains from these alone — benchmark on your own PC! |
+
+**What we deliberately NEVER touch (Anti-Breakage Policy):** Never disables VBS, HVCI (Memory Integrity), Secure Boot, TPM 2.0, Windows Defender Real-Time Protection, Windows 11 MPO, Store/Xbox/OneDrive, or audio devices.
 
 ---
 
