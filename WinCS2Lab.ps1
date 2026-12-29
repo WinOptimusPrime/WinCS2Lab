@@ -3089,8 +3089,8 @@ $script:WpfXaml = @"
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
@@ -3190,8 +3190,26 @@ $script:WpfXaml = @"
             </Border>
         </Grid>
 
-        <!-- ROW 2: Left = Live Checklist + Activity Log | Right = Intelligent NVIDIA Auto-OC + Match Tools -->
-        <Grid Grid.Row="2" Margin="0,0,0,12">
+        <!-- ROW 2: Master 1-Click Action Bar (Centerpiece) -->
+        <Border Grid.Row="2" Style="{StaticResource Card}" BorderBrush="#312E81" Padding="14,10" Margin="0,0,0,12">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2" Style="{StaticResource HeroBtn}" Margin="0,0,10,0"/>
+                    <Button x:Name="BtnCustomize" Content="Customize (13/14)" Style="{StaticResource ActionBtn}" Margin="0,0,12,0"
+                            ToolTip="All default optimal modules are enabled; click to inspect or toggle any module."/>
+                    <TextBlock x:Name="LblActionHint" Text="Auto-backups first | 100% Reversible | Audio &amp; Anti-Cheat Untouched" Foreground="#71717A" FontSize="11.5" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="BtnRescan" Content="Rescan" Style="{StaticResource ActionBtn}" Margin="0,0,8,0"/>
+                    <Button x:Name="BtnRevertAll" Content="Factory Revert All" Style="{StaticResource ActionBtn}" Foreground="#FBBF24" BorderBrush="#52401E"
+                            ToolTip="Restores every Windows, service, task, network &amp; GPU setting from baseline_backup.json"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ROW 3: Left = Live Checklist + Activity Log | Right = Intelligent NVIDIA Auto-OC + Match Tools -->
+        <Grid Grid.Row="3" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.65*"/>
                 <ColumnDefinition Width="12"/>
@@ -3310,24 +3328,6 @@ $script:WpfXaml = @"
                 </Border>
             </Grid>
         </Grid>
-
-        <!-- ROW 3: Master Action Bar -->
-        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,8">
-            <DockPanel>
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <Button x:Name="BtnOptimizeAll" Content="1-Click Optimize Windows 11 for CS2" Style="{StaticResource HeroBtn}" Margin="0,0,10,0"/>
-                    <Button x:Name="BtnCustomize" Content="Customize (13/14)" Style="{StaticResource ActionBtn}" Margin="0,0,12,0"
-                            ToolTip="All 13 default modules are enabled; 1 optional ISP-specific module (1.0 Gbps link lock) is unchecked by default."/>
-                    <TextBlock x:Name="LblActionHint" Text="Auto-backups first | 100% Reversible | Audio &amp; Anti-Cheat Untouched" Foreground="#71717A" FontSize="11.5" VerticalAlignment="Center"/>
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button x:Name="BtnRescan" Content="Rescan" Style="{StaticResource ActionBtn}" Margin="0,0,8,0"/>
-                    <Button x:Name="BtnRevertAll" Content="Factory Revert All" Style="{StaticResource ActionBtn}" Foreground="#FBBF24" BorderBrush="#52401E"
-                            ToolTip="Restores every Windows, service, task, network &amp; GPU setting from baseline_backup.json"/>
-                </StackPanel>
-            </DockPanel>
-        </Border>
 
         <!-- ROW 4: Footer -->
         <DockPanel Grid.Row="4">
@@ -3684,6 +3684,7 @@ function Start-WinCS2LabGui {
             $tb = New-Object Windows.Controls.TextBlock
             $tb.Text = ("{0} {1,-30}  {2}" -f $tag, $item.Category, $item.Detail)
             $tb.Foreground = $brushConv.ConvertFrom($(if ($item.Ok) { '#34D399' } else { '#FBBF24' }))
+            $tb.TextWrapping = 'Wrap'
             $tb.Margin = '2,2,2,2'
             [void]$ctl.LstChecklist.Items.Add($tb)
         }
