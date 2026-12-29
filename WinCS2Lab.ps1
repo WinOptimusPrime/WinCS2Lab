@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    WinCS2Lab v1.6.0 - Windows 11 CS2 Enthusiast Fine-Tuning, Low-Jitter Network & Smart NVIDIA Auto-OC Suite
+    WinCS2Lab v1.7.0 - Windows 11 CS2 Enthusiast Fine-Tuning, Full Debloat, Low-Jitter Network & Smart NVIDIA Auto-OC Suite
     Run directly from PowerShell (Administrator recommended):
         irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 
@@ -54,7 +54,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$script:Version    = '1.6.0'
+$script:Version    = '1.7.0'
 $script:DataDir    = Join-Path $env:USERPROFILE 'WinCS2Lab'
 $script:BackupPath = Join-Path $script:DataDir 'baseline_backup.json'
 $script:DrsBakDir  = Join-Path $script:DataDir 'nvidia_drs_backup'
@@ -162,12 +162,46 @@ function Get-WinCS2PolicyTargets {
         @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'EdgeHistoryAISearchEnabled';         Val = 0 },
         @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'AIGenThemesEnabled';                 Val = 0 },
         @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge';                   Name = 'BuiltInAIAPIsEnabled';               Val = 0 },
-        # Per-User Privacy & Start/Explorer Cleanliness
-        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo';   Name = 'Enabled';                                   Val = 0 },
-        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy';           Name = 'TailoredExperiencesWithDiagnosticDataEnabled'; Val = 0 },
-        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; Name = 'ShowCopilotButton';                         Val = 0 },
-        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; Name = 'Start_IrisRecommendations';                 Val = 0 },
-        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; Name = 'ShowSyncProviderNotifications';             Val = 0 }
+        # Per-User Privacy, Footprint Reduction & Start/Explorer Cleanliness (inspired by Raphire/Win11Debloat)
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo';                         Name = 'Enabled';                                      Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy';                                 Name = 'TailoredExperiencesWithDiagnosticDataEnabled'; Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';                       Name = 'ShowCopilotButton';                            Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';                       Name = 'Start_IrisRecommendations';                    Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';                       Name = 'ShowSyncProviderNotifications';                Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';                       Name = 'Start_AccountNotifications';                   Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced';                       Name = 'ShouldPrelaunchFileExplorer';                  Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications';            Name = 'GlobalUserDisabled';                           Val = 1 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search';                                  Name = 'BackgroundAppGlobalToggle';                    Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize';                      Name = 'Startupdelayinmsec';                           Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize';                      Name = 'WaitForIdleState';                             Val = 0 },
+        @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power';                            Name = 'HiberbootEnabled';                             Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy';   Name = '01';                                           Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'SilentInstalledAppsEnabled';                   Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'SystemPaneSuggestionsEnabled';                 Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'SoftLandingEnabled';                           Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'RotatingLockScreenOverlayEnabled';             Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'SubscribedContent-310093Enabled';              Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'SubscribedContent-338387Enabled';              Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'SubscribedContent-338388Enabled';              Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'SubscribedContent-338389Enabled';              Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'SubscribedContent-338393Enabled';              Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'SubscribedContent-353694Enabled';              Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'SubscribedContent-353696Enabled';              Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager';                  Name = 'SubscribedContent-353698Enabled';              Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\SystemSettings\AccountNotifications';     Name = 'EnableAccountNotifications';                   Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement';                   Name = 'ScoobeSystemSettingEnabled';                   Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\Windows.SystemToast.Suggested';      Name = 'Enabled';          Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\Windows.SystemToast.BackupReminder'; Name = 'Enabled';          Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Mobility';                                Name = 'OptedIn';                                      Val = 0 },
+        @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CDP';                                     Name = 'EnablePromotionalAppsForShare';                Val = 0 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent';                                  Name = 'DisableCopilotPinScreen';                      Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent';                                  Name = 'DisableGetStarted';                            Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer';                                      Name = 'HideRecommendedPersonalizedSites';             Val = 1 },
+        # Built-in Notepad & Paint AI Bloat Off (preserves Chrome/Firefox/Edge user features)
+        @{ Path = 'HKLM:\SOFTWARE\Policies\WindowsNotepad';                                                  Name = 'DisableAIFeatures';                            Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint';                          Name = 'DisableCocreator';                             Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint';                          Name = 'DisableGenerativeFill';                        Val = 1 },
+        @{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint';                          Name = 'DisableImageCreator';                          Val = 1 }
     )
 }
 
@@ -1377,6 +1411,7 @@ function Invoke-FullCs2OptimizeAction {
         Write-AppLog "--- [6/6] Low-Jitter Ethernet, Cloudflare DNS & Safe BBRv2 ---" $LogQueue
         $nic = $snap.Nic
         if ($opt.NetworkBbr2) {
+            netsh int tcp set global rss=enabled 2>$null | Out-Null
             netsh int udp set global uro=disabled 2>$null | Out-Null
             netsh int udp set global uso=disabled 2>$null | Out-Null
             netsh int tcp set global rsc=disabled 2>$null | Out-Null
@@ -1392,16 +1427,27 @@ function Invoke-FullCs2OptimizeAction {
 
             if ($nic) {
                 $desired = [ordered]@{
-                    '*InterruptModeration'   = 0; '*FlowControl'           = 0
-                    'EnableGreenEthernet'    = 0; 'GigaLite'               = 0
-                    '*EEE'                   = 0; 'AdvancedEEE'            = 0
-                    'PowerSavingMode'        = 0; '*LsoV2IPv4'             = 0
+                    '*InterruptModeration'   = 0; 'ITR'                    = 0
+                    '*FlowControl'           = 0; 'EnableGreenEthernet'    = 0
+                    'GreenEthernet'          = 0; 'GigaLite'               = 0
+                    '*EEE'                   = 0; 'EEELinkAdvertisement'   = 0
+                    'AdvancedEEE'            = 0; 'PowerSavingMode'        = 0
+                    'UltraLowPowerMode'      = 0; 'ULPMode'                = 0
+                    'ReduceSpeedOnPowerDown' = 0; '*LsoV2IPv4'             = 0
                     '*LsoV2IPv6'             = 0; '*RscIPv4'               = 0
-                    '*RscIPv6'               = 0; '*IPChecksumOffloadIPv4' = 3
-                    '*TCPChecksumOffloadIPv4'= 3; '*UDPChecksumOffloadIPv4'= 3
-                    '*TCPChecksumOffloadIPv6'= 3; '*UDPChecksumOffloadIPv6'= 3
+                    '*RscIPv6'               = 0; '*PMARPOffload'          = 0
+                    '*PMNSOffload'           = 0; '*WakeOnMagicPacket'     = 0
+                    'WakeOnMagicPacket'      = 0; '*WakeOnPattern'         = 0
+                    'WakeOnPattern'          = 0; 'S5WakeOnLan'            = 0
+                    'EnablePME'              = 0; 'WakeOnLink'             = 0
+                    '*IPChecksumOffloadIPv4' = 3; '*TCPChecksumOffloadIPv4'= 3
+                    '*UDPChecksumOffloadIPv4'= 3; '*TCPChecksumOffloadIPv6'= 3
+                    '*UDPChecksumOffloadIPv6'= 3
                 }
                 $existing = Get-NetAdapterAdvancedProperty -Name $nic.Name -ErrorAction SilentlyContinue
+                $vlanProp = $existing | Where-Object { $_.RegistryKeyword -eq 'VlanID' -or $_.DisplayName -match '^VLAN ID$' } | Select-Object -First 1
+                $hasVlan  = ($vlanProp -and ($vlanProp.DisplayValue -match '^[1-9]\d*$'))
+                if (-not $hasVlan) { $desired['*PriorityVLANTag'] = 0 }
                 $nicChanged = 0
                 foreach ($kw in $desired.Keys) {
                     $m = $existing | Where-Object { $_.RegistryKeyword -eq $kw }
@@ -1410,6 +1456,16 @@ function Invoke-FullCs2OptimizeAction {
                         $nicChanged++
                     }
                 }
+                $wolSpd = $existing | Where-Object { $_.RegistryKeyword -eq 'WolShutdownLinkSpeed' -or $_.DisplayName -match 'WOL\s*&\s*Shutdown\s*Link\s*Speed' } | Select-Object -First 1
+                if ($wolSpd -and $wolSpd.ValidDisplayValues -and $wolSpd.ValidRegistryValues) {
+                    for ($wi = 0; $wi -lt $wolSpd.ValidDisplayValues.Count; $wi++) {
+                        if ($wolSpd.ValidDisplayValues[$wi] -match 'Not\s*Speed\s*Down' -and ($wolSpd.RegistryValue -join ',') -ne [string]$wolSpd.ValidRegistryValues[$wi]) {
+                            Set-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword $wolSpd.RegistryKeyword -RegistryValue $wolSpd.ValidRegistryValues[$wi] -NoRestart -ErrorAction SilentlyContinue
+                            $nicChanged++
+                        }
+                    }
+                }
+                Disable-NetAdapterPowerManagement -Name $nic.Name -NoRestart -ErrorAction SilentlyContinue
                 # Optimal TX & RX Ring Buffers = 512 (safe across Realtek, Intel, Killer & Aquantia drivers)
                 foreach ($bufKw in @('*TransmitBuffers','*ReceiveBuffers')) {
                     $bProp = $existing | Where-Object { $_.RegistryKeyword -eq $bufKw }
@@ -1699,6 +1755,7 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
                     if (-not $net.MsPacerEnabled -and $pacer.Enabled) { Disable-NetAdapterBinding -Name $net.NicName -ComponentID 'ms_pacer' -ErrorAction SilentlyContinue | Out-Null }
                 }
             }
+            Enable-NetAdapterPowerManagement -Name $net.NicName -NoRestart -ErrorAction SilentlyContinue
             if ($net.AdvancedProperties) {
                 foreach ($p in $net.AdvancedProperties.PSObject.Properties) {
                     if ($null -ne $p.Value -and $p.Value -ne '') {
@@ -2023,7 +2080,7 @@ function Invoke-CleanCachesAction([object]$LogQueue = $null) {
 $script:WpfXaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinCS2Lab v1.6 - Windows 11 CS2 Enthusiast Fine-Tuning &amp; Smart NVIDIA Auto-OC"
+        Title="WinCS2Lab v1.7 - Windows 11 CS2 Enthusiast Fine-Tuning, Debloat &amp; Smart NVIDIA Auto-OC"
         Width="1220" Height="820" MinWidth="1040" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         Background="#09090B" Foreground="#F4F4F5" FontFamily="Segoe UI">
@@ -2098,7 +2155,7 @@ $script:WpfXaml = @"
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="WinCS2Lab" FontSize="22" FontWeight="Bold" Foreground="#F4F4F5"/>
-                        <TextBlock Text=" v1.6" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
+                        <TextBlock Text=" v1.7" FontSize="12.5" Foreground="#818CF8" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,12,3"/>
                         <Border x:Name="AdminBadge" Background="#18181B" BorderBrush="#27272A" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock x:Name="AdminBadgeText" Text="CHECKING..." FontSize="11" FontWeight="Bold" Foreground="#A1A1AA"/>
                         </Border>
@@ -2371,8 +2428,8 @@ $script:CustomizeXaml = @"
                     <CheckBox x:Name="OptDisplayAndGame" Content="Display MPO, DirectX Flip-Model &amp; Game Mode" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Keeps MPO ON, removes DISABLEDXMAXIMIZEDWINDOWEDMODE, enables Flip-Model, CS2 High-Perf GPU, Game Mode ON &amp; DVR OFF." Style="{StaticResource OptSub}"/>
 
-                    <CheckBox x:Name="OptCleanShell" Content="Clean Windows 11 Shell, Telemetry, AI/Recall &amp; Edge Background Killer" Style="{StaticResource OptChk}"/>
-                    <TextBlock Text="Disables Telemetry, Windows AI/Recall/Click-to-Do, Edge Startup Boost &amp; Background Mode, Web/Cortana search, Widgets, Copilot, Transparency &amp; GameDVR policy (keeps Clipboard &amp; Edge Passwords)." Style="{StaticResource OptSub}"/>
+                    <CheckBox x:Name="OptCleanShell" Content="Clean Windows 11 Shell, Footprint Debloat, Telemetry, AI &amp; Edge Bg Killer" Style="{StaticResource OptChk}"/>
+                    <TextBlock Text="Disables UWP Background Apps, Startup Delay, Explorer Preloading, Fast Startup, Storage Sense, Telemetry, Windows/Notepad/Paint AI &amp; Recall, Edge Startup/Bg Mode, Suggestions, Lockscreen Tips &amp; GameDVR policy (keeps Clipboard &amp; Edge Passwords)." Style="{StaticResource OptSub}"/>
 
                     <CheckBox x:Name="OptSafeDebloat" Content="Safe Bloatware &amp; Windows Recall Cleanup" Style="{StaticResource OptChk}"/>
                     <TextBlock Text="Removes 21 safe consumer bloat apps (Bing/Copilot/GameAssist/Clipchamp/Solitaire/Cortana/OfficeHub/PowerAutomate/ToDo/QuickAssist/Recall; keeps Store, Xbox, OneDrive, Outlook &amp; Photos safe)." Style="{StaticResource OptSub}"/>
