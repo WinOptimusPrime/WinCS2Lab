@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WinCS2Lab — 1-Click Windows 11 CS2 Optimizer &amp; Smart NVIDIA Auto-OC</title>
-  <meta name="description" content="Open-source, single-file Windows 11 CS2 FPS, low-jitter BBRv2 network &amp; smart NVIDIA Auto-OC suite. FACEIT, VAC &amp; Vanguard safe." />
+  <title>WinCS2Lab v3.0 — Universal Windows 11 CS2 Optimizer, Privacy &amp; Native NVIDIA Auto-OC</title>
+  <meta name="description" content="Open-source, single-file Windows 11 CS2 optimizer for Intel, AMD, NVIDIA &amp; Ethernet. 115+ privacy policies, low-jitter BBRv2, Wi-Fi guard &amp; native zero-Afterburner NVIDIA Auto-OC. FACEIT, VAC &amp; Vanguard safe." />
   <style>
     :root {
       --bg: #09090B;
@@ -206,41 +206,68 @@
     }
     .app-body { padding: 16px; display: grid; gap: 12px; }
     .mock-head {
-      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
-      background: #111114; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;
+      background: #0C1914; border: 1px solid #10B981; border-radius: 12px; padding: 13px 16px;
     }
-    .mock-score {
-      background: #0A0A0D; border: 1.5px solid var(--emerald); border-radius: 10px;
-      padding: 6px 16px; text-align: center;
+    .mock-ring-wrap {
+      display: flex; align-items: center; gap: 14px;
     }
-    .mock-score small { display: block; font-size: 0.62rem; color: var(--text-3); letter-spacing: 0.08em; font-weight: 700; }
-    .mock-score b { font-size: 1.45rem; color: var(--emerald-soft); font-family: var(--mono); }
+    .mock-ring {
+      position: relative; width: 62px; height: 62px; flex-shrink: 0;
+      display: grid; place-items: center;
+    }
+    .mock-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+    .mock-ring-txt { text-align: center; line-height: 1.05; }
+    .mock-ring-txt b { display: block; font-size: 0.98rem; color: var(--emerald-soft); font-family: var(--mono); }
+    .mock-ring-txt small { font-size: 0.52rem; color: var(--text-3); font-weight: 800; letter-spacing: 0.08em; }
     .mock-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
     .mock-card {
-      background: #111114; border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+      background: #111116; border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px;
     }
-    .mock-card small { display: block; font-size: 0.65rem; font-weight: 700; color: var(--text-3); letter-spacing: 0.05em; }
-    .mock-card strong { display: block; font-size: 0.85rem; margin: 4px 0 2px; color: var(--text); }
-    .mock-card span { display: block; font-size: 0.74rem; color: var(--text-2); font-family: var(--mono); }
-    .mock-split { display: grid; grid-template-columns: 1.6fr 1fr; gap: 10px; }
+    .mock-card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px; }
+    .mock-card small { display: block; font-size: 0.62rem; font-weight: 700; color: var(--text-3); letter-spacing: 0.05em; }
+    .mock-chip {
+      font-family: var(--mono); font-size: 0.6rem; font-weight: 700;
+      padding: 1px 6px; border-radius: 5px; border: 1px solid rgba(52,211,153,0.45);
+      background: rgba(6,78,59,0.55); color: var(--emerald-soft); white-space: nowrap;
+    }
+    .mock-chip.indigo { border-color: rgba(99,102,241,0.5); background: rgba(30,27,75,0.7); color: #C7D2FE; }
+    .mock-card strong { display: block; font-size: 0.84rem; margin: 2px 0; color: var(--text); }
+    .mock-card span { display: block; font-size: 0.71rem; color: var(--text-2); font-family: var(--mono); }
+    .mock-bar { height: 5px; border-radius: 99px; background: #1A1A22; overflow: hidden; margin: 7px 0 4px; }
+    .mock-bar > i { display: block; height: 100%; border-radius: 99px; background: var(--emerald); }
+    .mock-split { display: grid; grid-template-columns: 1.72fr 1fr; gap: 10px; }
     .mock-list {
-      background: #0A0A0D; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
-      font-family: var(--mono); font-size: 0.76rem; line-height: 1.85;
+      background: #0A0A0E; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px;
+      font-size: 0.74rem;
     }
-    .ok { color: var(--emerald-soft); font-weight: 700; }
+    .mock-row {
+      display: grid; grid-template-columns: 48px 168px 1fr; gap: 8px; align-items: start;
+      padding: 6px 2px; border-bottom: 1px solid #1A1A22;
+    }
+    .mock-row:last-child { border-bottom: none; }
+    .mock-row b { color: var(--text); font-weight: 600; }
+    .mock-row span { color: var(--text-2); }
+    .ok-pill {
+      display: inline-block; text-align: center; font-family: var(--mono); font-size: 0.65rem; font-weight: 800;
+      padding: 1px 6px; border-radius: 5px; background: #064E3B; border: 1px solid #059669; color: var(--emerald-soft);
+    }
     .mock-oc {
-      background: #111114; border: 1px solid rgba(16,185,129,0.28); border-radius: 10px; padding: 14px;
-      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+      background: #111116; border: 1px solid rgba(16,185,129,0.35); border-radius: 10px; padding: 12px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 9px;
     }
-    .mock-cta {
-      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
-      background: #111114; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    .mock-tile {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: #18181B; border: 1px solid #2E2E3A; border-radius: 8px; padding: 7px 10px; text-align: left;
     }
+    .mock-tile b { display: block; font-size: 0.74rem; color: var(--text); }
+    .mock-tile small { display: block; font-size: 0.64rem; color: var(--text-3); }
     .mock-pill-btn {
-      display: inline-block; padding: 8px 14px; border-radius: 7px; font-size: 0.78rem; font-weight: 700;
+      display: inline-block; padding: 7px 12px; border-radius: 7px; font-size: 0.76rem; font-weight: 700;
       background: var(--accent); color: #FFF;
     }
-    .mock-pill-btn.green { background: #059669; }
+    .mock-pill-btn.green { background: #059669; border: 1px solid #34D399; }
+    .mock-pill-btn.muted { background: #18181B; border: 1px solid #3F3F46; color: var(--text); }
     .mock-pill-btn.amber { background: #18181B; border: 1px solid #52401E; color: var(--amber); }
 
     /* Sections */
@@ -362,7 +389,7 @@
       <div class="logo">
         <div class="logo-mark">CS</div>
         WinCS2Lab
-        <span class="ver-pill">v2.0.0</span>
+        <span class="ver-pill">v3.0.0</span>
       </div>
       <div class="nav-links">
         <a href="#optimizations" class="hide-sm" data-i18n="nav_opt">Optimizations</a>
@@ -387,13 +414,14 @@
     <header class="hero">
       <div class="eyebrow">
         <span class="eyebrow-dot"></span>
-        <span data-i18n="hero_eyebrow">WINDOWS 11 • CS2 • FACEIT / VAC / VANGUARD SAFE</span>
+        <span data-i18n="hero_eyebrow">WIN 11 23H2–25H2 • INTEL / AMD / NVIDIA • FACEIT / VAC / VANGUARD SAFE</span>
       </div>
-      <h1 data-i18n="hero_h1">Windows 11, fine-tuned for CS2.</h1>
+      <h1 data-i18n="hero_h1">Windows 11, engineered for CS2.</h1>
       <p class="hero-sub" data-i18n-html="hero_sub">
-        Single-file open-source PowerShell dashboard built for enthusiasts chasing incremental 1% low consistency,
-        cleaner background hygiene, low-jitter networking, and optional stock-voltage NVIDIA Auto-OC — with full
-        transparency, <code>Customize</code> toggles, and 1-click Factory Revert.
+        Single-file open-source PowerShell dashboard built for universal <strong>Intel Hybrid / Arrow Lake</strong>,
+        <strong>AMD Ryzen / X3D</strong>, <strong>NVIDIA / AMD / Intel GPUs</strong>, and <strong>Ethernet</strong> setups —
+        packing 115+ privacy &amp; AI/Recall trims, low-jitter BBRv2, Wi-Fi guard, and native zero-Afterburner NVIDIA Auto-OC
+        with <code>Customize (15/15)</code> and 1-click Factory Revert.
       </p>
 
       <div class="cmd-shell">
@@ -413,85 +441,109 @@
       </div>
 
       <div class="metrics">
-        <div class="metric"><strong data-i18n="m1_v">1-Click</strong><span data-i18n="m1_l">All 13 modules ON + Customize</span></div>
-        <div class="metric"><strong data-i18n="m2_v">30+ GPUs</strong><span data-i18n="m2_l">Smart NVIDIA Auto-OC</span></div>
-        <div class="metric"><strong>0%</strong><span data-i18n="m3_l">Background polling overhead</span></div>
-        <div class="metric"><strong>100%</strong><span data-i18n="m4_l">JSON Baseline Revert</span></div>
+        <div class="metric"><strong data-i18n="m1_v">15 Modules</strong><span data-i18n="m1_l">1-Click ON + Customize</span></div>
+        <div class="metric"><strong data-i18n="m2_v">115+ / 75</strong><span data-i18n="m2_l">Policies &amp; CPU-Spike Tasks</span></div>
+        <div class="metric"><strong>0%</strong><span data-i18n="m3_l">Native NVML OC overhead</span></div>
+        <div class="metric"><strong>100%</strong><span data-i18n="m4_l">Immutable JSON Revert</span></div>
       </div>
 
-      <!-- Product-First Desktop Dashboard Preview -->
+      <!-- Product-First v3.0 Studio Desktop Dashboard Preview -->
       <div class="preview-wrap">
         <div class="preview-glow"></div>
         <div class="app-frame">
           <div class="app-titlebar">
             <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
-            <span>WinCS2Lab v2.0 — Windows 11 CS2 Fine-Tuning, Steam Tuning, Penalty Software &amp; Smart NVIDIA Auto-OC</span>
+            <span>WinCS2Lab v3.0 — Universal Windows 11 CS2 Optimizer, Privacy &amp; Native NVIDIA Auto-OC</span>
             <span style="color:#34D399;">ADMIN MODE</span>
           </div>
           <div class="app-body">
+            <!-- Row 0: Unified Top Hero Command Deck + SVG Readiness Ring Gauge -->
             <div class="mock-head">
               <div style="text-align:left;">
-                <div style="font-weight:800;font-size:1rem;">WinCS2Lab <span style="color:#818CF8;font-size:0.78rem;">v2.0</span></div>
-                <div style="font-size:0.74rem;color:#71717A;font-family:var(--mono);margin-top:2px;">Windows 11 Pro &middot; Auto-detected Steam &amp; cs2.exe &middot; FACEIT / VAC / Vanguard Safe</div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div class="logo-mark" style="width:22px;height:22px;font-size:0.65rem;">CS</div>
+                  <span style="font-weight:800;font-size:1rem;">WinCS2Lab</span>
+                  <span class="mock-chip indigo">v3.0</span>
+                  <span class="mock-chip">ADMIN MODE</span>
+                  <span style="font-size:0.68rem;color:#A1A1AA;background:#14141A;border:1px solid var(--border);padding:1px 7px;border-radius:5px;">FACEIT | VAC | VANGUARD</span>
+                </div>
+                <div style="font-size:0.72rem;color:#71717A;font-family:var(--mono);margin-top:5px;">OS: Windows 11 Pro 24H2 &middot; CS2: Auto-detected Steam &amp; cs2.exe</div>
               </div>
-              <div class="mock-score"><small>CS2 READINESS</small><b>100%</b></div>
+              <div class="mock-ring-wrap">
+                <div class="mock-ring">
+                  <svg width="62" height="62" viewBox="0 0 68 68">
+                    <circle cx="34" cy="34" r="30" fill="none" stroke="#1F1F28" stroke-width="6"/>
+                    <circle cx="34" cy="34" r="30" fill="none" stroke="#10B981" stroke-width="6" stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="0"/>
+                  </svg>
+                  <div class="mock-ring-txt"><b>100%</b><small>READY</small></div>
+                </div>
+                <div style="text-align:right;">
+                  <div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;">
+                    <span class="mock-pill-btn green">[OK] CS2 Optimized (100%)</span>
+                    <span class="mock-pill-btn muted">Customize (15/15)</span>
+                    <span class="mock-pill-btn amber">Factory Revert</span>
+                  </div>
+                  <div style="font-size:0.66rem;color:#71717A;margin-top:4px;">Native NVIDIA Auto-OC &middot; Locked Baseline Backup &middot; 100% Reversible</div>
+                </div>
+              </div>
             </div>
 
+            <!-- Row 1: 4 Live Telemetry KPI Cards with Visual Meters -->
             <div class="mock-cards">
               <div class="mock-card" style="text-align:left;">
-                <small>CPU &amp; POWER</small>
-                <strong>AMD Ryzen / Intel Hybrid</strong>
-                <span>Native Balanced &middot; NVMe 0ms</span>
+                <div class="mock-card-top"><small>CPU &amp; SCHEDULER</small><span class="mock-chip indigo">AMD X3D / HYBRID</span></div>
+                <strong>Ryzen X3D &amp; Intel Core Ultra</strong>
+                <span>Native Balanced &middot; Thread Director</span>
+                <div class="mock-bar"><i style="width:100%;"></i></div>
               </div>
               <div class="mock-card" style="text-align:left;">
-                <small>GRAPHICS &amp; CLOCKS</small>
-                <strong style="color:#34D399;">NVIDIA RTX Series</strong>
-                <span>Auto-OC Active &middot; 0% Polling</span>
+                <div class="mock-card-top"><small>GRAPHICS &amp; CLOCKS</small><span class="mock-chip">41 C</span></div>
+                <strong style="color:#34D399;">NVIDIA RTX · AMD · Intel Arc</strong>
+                <span>Native NVML OC &middot; 0% Polling</span>
+                <div class="mock-bar"><i style="width:46%;"></i></div>
               </div>
               <div class="mock-card" style="text-align:left;">
-                <small>MEMORY &amp; SENSORS</small>
-                <strong style="color:#818CF8;">DDR5 EXPO/XMP OK</strong>
-                <span>Sensors: Clean (0 polling)</span>
+                <div class="mock-card-top"><small>MEMORY &amp; SENSORS</small><span class="mock-chip">EXPO/XMP OK</span></div>
+                <strong style="color:#818CF8;">32 GB DDR5-6000</strong>
+                <span>Used: 29% &middot; Hibernate OFF</span>
+                <div class="mock-bar"><i style="width:29%;"></i></div>
               </div>
               <div class="mock-card" style="text-align:left;">
-                <small>NETWORK &amp; SECURITY</small>
-                <strong>Ethernet &middot; BBRv2</strong>
-                <span>Loopback Safe &middot; VBS/HVCI ON</span>
+                <div class="mock-card-top"><small>NETWORK &amp; SECURITY</small><span class="mock-chip">WIRED 1 Gbps</span></div>
+                <strong>Ethernet &middot; Safe BBRv2</strong>
+                <span>VBS ON &middot; RTP ON &middot; FACEIT OK</span>
+                <div class="mock-bar"><i style="width:100%;background:#6366F1;"></i></div>
               </div>
             </div>
 
-            <div class="mock-cta" style="border-color:rgba(16,185,129,0.5);background:#0D1A15;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;">
-              <div style="display:flex;gap:8px;justify-content:flex-start;">
-                <span class="mock-pill-btn amber">Factory Revert All</span>
-              </div>
-              <div style="text-align:center;">
-                <span class="mock-pill-btn green" style="padding:10px 24px;font-size:0.84rem;">[OK] CS2 Optimized (100%)</span>
-                <div style="font-size:0.68rem;color:#A1A1AA;margin-top:4px;">Includes Native Persistent NVIDIA Auto-OC &middot; Auto-backups &middot; 100% Reversible</div>
-              </div>
-              <div style="display:flex;justify-content:flex-end;">
-                <span class="mock-pill-btn" style="background:#064E3B;border:1px solid #34D399;color:#A7F3D0;">[OK] Customize (15/15)</span>
-              </div>
-            </div>
-
+            <!-- Row 2: Structured Audit Rows + Native Auto-OC & Raycast Action Tiles -->
             <div class="mock-split">
               <div class="mock-list" style="text-align:left;">
-                <div><span class="ok">[OK]</span> Power Plan, NVMe Idle, PCIe ASPM &amp; USB Power Saving</div>
-                <div><span class="ok">[OK]</span> Mouse Raw Input (Accel Off) &amp; StickyKeys Popups Off</div>
-                <div><span class="ok">[OK]</span> Display MPO ON, HAGS ON, Flip-Model + VRR &amp; CS2 High-Perf GPU</div>
-                <div><span class="ok">[OK]</span> Game Mode ON, Telemetry / Windows AI / Edge Bg Boost / DVR / Steam WebGPU Off</div>
-                <div><span class="ok">[OK]</span> PCIe MSI Mode (GPU/USB/NIC/Audio), Kernel Timer &amp; 30 Services / 54 Tasks</div>
-                <div><span class="ok">[OK]</span> Low-Jitter NIC (TX/RX=512, ms_pacer Off) &amp; Safe Win11 BBRv2</div>
+                <div class="mock-row"><span class="ok-pill">OK</span><b>Connection (Ethernet vs Wi-Fi)</b><span>Wired Ethernet active @ 1 Gbps (Wi-Fi guard ready)</span></div>
+                <div class="mock-row"><span class="ok-pill">OK</span><b>CPU Topology &amp; Power</b><span>Balanced + Best Perf Overlay, Thread Director / X3D intact</span></div>
+                <div class="mock-row"><span class="ok-pill">OK</span><b>Privacy, AI/Recall &amp; Shell</b><span>115+ policies, 29 bloat apps &amp; Edge Bg Boost off</span></div>
+                <div class="mock-row"><span class="ok-pill">OK</span><b>RAM, Hibernate &amp; PCIe MSI</b><span>Hibernate OFF, Superfetch OFF, GPU/USB/NIC/Audio MSI</span></div>
+                <div class="mock-row"><span class="ok-pill">OK</span><b>Services &amp; Scheduled Tasks</b><span>40+ safe services (Spooler/Wi-Fi smart guard) &amp; 75 tasks</span></div>
+                <div class="mock-row"><span class="ok-pill">OK</span><b>Low-Jitter NIC &amp; Safe BBRv2</b><span>TX/RX=512, IntMod/EEE/SIPS Off, 6 loopback tests pass</span></div>
               </div>
-              <div class="mock-oc" style="text-align:left;">
-                <div>
-                  <div style="font-size:0.68rem;font-weight:700;color:#34D399;letter-spacing:0.06em;">SMART NVIDIA 1-CLICK AUTO-OC</div>
-                  <div style="font-weight:700;font-size:0.9rem;margin-top:6px;">Exact Card Auto-Matched</div>
-                  <div style="font-family:var(--mono);font-size:0.78rem;color:#34D399;margin-top:4px;">Stock Voltage &middot; Native NVML (Zero Afterburner)</div>
-                  <div style="font-size:0.75rem;color:#A1A1AA;margin-top:6px;">Included automatically in 1-Click Optimize. Applies via NVIDIA driver (nvml.dll) &amp; persists silently at boot with ZERO Afterburner open or on startup.</div>
+              <div style="display:grid;gap:10px;">
+                <div class="mock-oc" style="text-align:left;">
+                  <div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <span style="font-size:0.66rem;font-weight:800;color:#34D399;letter-spacing:0.06em;">NATIVE NVIDIA AUTO-OC</span>
+                      <span class="mock-chip">ACTIVE</span>
+                    </div>
+                    <div style="font-weight:700;font-size:0.86rem;margin-top:5px;">Exact Card Auto-Matched (35+ GPUs)</div>
+                    <div style="font-family:var(--mono);font-size:0.74rem;color:#34D399;margin-top:3px;">Native nvml.dll &middot; Persistent at Boot &middot; Zero Afterburner</div>
+                  </div>
+                  <div style="display:flex;gap:7px;">
+                    <span class="mock-pill-btn green" style="flex:1;text-align:center;">[OK] Auto-OC Active</span>
+                    <span class="mock-pill-btn amber">Stock GPU</span>
+                  </div>
                 </div>
-                <div style="display:flex;gap:8px;">
-                  <span class="mock-pill-btn green" style="flex:1;text-align:center;">1-Click Auto-OC GPU</span>
-                  <span class="mock-pill-btn amber">Stock GPU</span>
+                <div style="display:grid;gap:6px;">
+                  <div class="mock-tile"><div><b>Launch Steam (No Core 0)</b><small>Topology-aware (protects 6P Hybrid &amp; Arrow Lake)</small></div><span class="mock-chip indigo">RUN</span></div>
+                  <div class="mock-tile"><div><b>CS2 Match Mode &amp; Shader Clean</b><small>Trims idle RAM &amp; purges NVIDIA/AMD/Intel/CS2 730 caches</small></div><span class="mock-chip">OK</span></div>
                 </div>
               </div>
             </div>
@@ -508,53 +560,53 @@
 
       <div class="bento">
         <div class="b-card span-7">
-          <div class="b-tag"><i></i><span data-i18n="c1_tag">01 · CPU, Power &amp; Core-0 Affinity</span></div>
-          <h3 data-i18n="c1_h3">AMD X3D &amp; Intel Hybrid Scheduling + Zero-Wake Hardware</h3>
+          <div class="b-tag"><i></i><span data-i18n="c1_tag">01 · Universal CPU Topology, Power &amp; Core-0</span></div>
+          <h3 data-i18n="c1_h3">Intel Hybrid / Arrow Lake &amp; AMD Ryzen / Dual-CCD X3D</h3>
           <ul data-i18n-html="c1_ul">
-            <li>Activates native Windows <strong>Balanced</strong> plan + Windows 11 <strong>Best Performance</strong> power overlay so AMD PPM / 3D V-Cache &amp; Intel Thread Director schedule cores accurately</li>
+            <li>Activates native Windows <strong>Balanced</strong> plan + Windows 11 <strong>Best Performance</strong> power overlay, sets Intel Thread Director <code>HeteroPolicy</code> &amp; <code>SchedPolicy</code> on Hybrid CPUs, and verifies <code>amd3dvcacheSvc</code> on Dual-CCD X3D chips</li>
             <li>Eliminates NVMe Primary/Secondary idle wake stalls, Disk Turn Off, AHCI LPM, Wake Timers, PCIe ASPM &amp; USB Selective Suspend</li>
             <li>Disables USB power saving on all USB Root Hubs &amp; gaming peripherals dynamically</li>
-            <li><strong>Default Steam &amp; CS2 No-Core-0 (8C/16T+):</strong> On 8C/16T+ CPUs, automatically configures Windows Steam auto-start, default Steam icons &amp; CS2 <code>steam://</code> shortcuts to disable <strong>Core 0 (CPUs 0 &amp; 1)</strong> (opt-in with warning in Customize on &lt;8C/16T; 100% reverted on Factory Revert)</li>
+            <li><strong>Topology-Aware Steam &amp; CS2 No-Core-0:</strong> Uses real Win32 CPU topology to exclude Core 0 cleanly on 8C+ / 8P+ CPUs (protects 6P Intel Hybrid CPUs and handles non-SMT Arrow Lake Core 0 automatically; 100% reverted on Factory Revert)</li>
           </ul>
         </div>
 
         <div class="b-card span-5">
           <div class="b-tag"><i></i><span data-i18n="c2_tag">02 · Input, Display &amp; Optimal CS2 Video</span></div>
-          <h3 data-i18n="c2_h3">Raw Mouse, MPO/HAGS, Optimal CS2 Video &amp; Reflex</h3>
+          <h3 data-i18n="c2_h3">Raw Mouse, Max Hz, MPO/HAGS, Optimal CS2 Video &amp; Reflex</h3>
           <ul data-i18n-html="c2_ul">
             <li>Disables OS Mouse Acceleration (Pointer Precision OFF), live-applies <code>6/11</code> (1:1) sensitivity (keeps 4K/8KHz polling queue untouched), crisp Keyboard repeat (<code>0/31</code>) &amp; StickyKeys OFF</li>
-            <li>Keeps Windows 11 <strong>MPO</strong> ON, enables <strong>HAGS</strong> (<code>HwSchMode=2</code>), sets <code>cs2.exe</code> <strong>High DPI Scaling Override</strong> (Application + Program DPI), merges <code>Flip-Model + VRR</code> &amp; sets CS2 High-Perf GPU</li>
-            <li><strong>Optimal CS2 Video &amp; Anti-Lag Priority (1-Click, Backed Up):</strong> Sets FACEIT-safe <strong>High Priority</strong> (<code>IFEO=3 + -high</code>) on 8C/16T+ (Core 0 free for mouse/audio/AC) or <strong>Above Normal</strong> (<code>IFEO=6</code>) on &lt;8C/16T; caps <code>MSAA &le; 2x</code>, <code>AO/VSync/FSR OFF</code>, <code>HDR Perf</code> <em>(toggle to Quality if grainy)</em>, <code>DynShadows All</code>, Low Details &amp; 8C/16T+ @ &le;1280x960 <code>-noreflex</code></li>
+            <li>Locks monitor to exact <strong>Max Hz</strong>, keeps Windows 11 <strong>MPO</strong> ON, enables <strong>HAGS</strong> (<code>HwSchMode=2</code>), sets <code>cs2.exe</code> <strong>High DPI Scaling Override</strong>, merges <code>Flip-Model + VRR</code> &amp; sets CS2 High-Perf GPU</li>
+            <li><strong>Optimal CS2 Video &amp; Anti-Lag Priority (1-Click, Backed Up):</strong> Sets FACEIT-safe <strong>High Priority</strong> (<code>IFEO=3 + -high</code>) on 8C/16T+ or <strong>Above Normal</strong> (<code>IFEO=6</code>) on &lt;8C/16T; caps <code>MSAA &le; 2x</code>, <code>AO/VSync/FSR OFF</code>, <code>HDR Perf</code> <em>(toggle to Quality if grainy)</em>, <code>DynShadows All</code>, Low Details &amp; 8C/16T+ @ &le;1280x960 <code>-noreflex</code></li>
           </ul>
         </div>
 
         <div class="b-card span-5">
-          <div class="b-tag"><i></i><span data-i18n="c3_tag">03 · Clean Windows 11 Shell &amp; Debloat</span></div>
+          <div class="b-tag"><i></i><span data-i18n="c3_tag">03 · Win11 23H2–25H2 Privacy, AI/Recall &amp; Debloat</span></div>
           <h3 data-i18n="c3_h3">Reduced Windows 11 Footprint — Zero Broken Apps</h3>
           <ul data-i18n-html="c3_ul">
             <li><strong>Steam WebView Low-Overhead Tuning:</strong> Disables Steam WebView GPU acceleration (<code>GPUAccelWebViewsV3=0</code>), H.264 hardware decoding &amp; smooth scrolling so <code>steamwebhelper.exe</code> stops stealing GPU/DWM cycles (keeps Shift+Tab intact)</li>
-            <li><strong>Win11Debloat-Class Footprint Trim:</strong> Disables UWP Background Apps, Startup Delay, Explorer Background Preloading, Fast Startup (Hiberboot), Storage Sense, Suggestions/Lockscreen Tips, Telemetry, Windows/Notepad/Paint AI &amp; Recall, and <strong>Edge Startup Boost &amp; Background Mode</strong></li>
-            <li>Removes <strong>21 safe consumer junk apps</strong> &amp; Recall while keeping Store, Xbox, OneDrive, Outlook, Printers, Local Search, Clipboard &amp; Edge passwords intact</li>
-            <li>Trims <strong>30 safe background services</strong> (<code>DiagTrack</code>, <code>WerSvc</code>, <code>WSAIFabricSvc</code>, <code>SysMain</code> — protects Wi-Fi) &amp; <strong>54 periodic telemetry/CPU-spike tasks</strong></li>
+            <li><strong>Win11 Privacy &amp; Footprint Trim (115+ Policies):</strong> Disables UWP Background Apps, Startup Delay, Explorer Preloading, Fast Startup, Telemetry/CEIP/WER, Copilot/Recall/Click-to-Do/Notepad/Paint AI, Start/Lockscreen/Search Highlights &amp; <strong>Edge Startup Boost / Background Mode</strong></li>
+            <li>Removes <strong>29 safe consumer bloat apps</strong> &amp; Recall while keeping Store, Xbox, OneDrive, Outlook, Printers, Local Search, Clipboard &amp; Edge passwords intact</li>
+            <li>Trims <strong>40+ safe background services</strong> (smart physical-printer check protects <code>Spooler</code>; strict Wi-Fi guard protects <code>WlanSvc</code>) &amp; <strong>75 periodic telemetry/CPU-spike tasks</strong></li>
           </ul>
         </div>
 
         <div class="b-card span-7">
-          <div class="b-tag green"><i></i><span data-i18n="c4_tag">04 · Low-Jitter Ethernet &amp; Safe Win11 BBRv2</span></div>
-          <h3 data-i18n="c4_h3">Eliminate Micro-Bursts &amp; Loopback Crashes Simultaneously</h3>
+          <div class="b-tag green"><i></i><span data-i18n="c4_tag">04 · Universal Ethernet, Wi-Fi Guard &amp; Safe BBRv2</span></div>
+          <h3 data-i18n="c4_h3">Vendor-Agnostic Low-Jitter NIC + Competitive Wi-Fi Check</h3>
           <ul data-i18n-html="c4_ul">
-            <li><strong>100% Network Parity with WinJitterLab:</strong> Disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, Power Saving, LSOv2, RSC, ARP/NS Offload, Wake-on-LAN, OS NIC Power Management &amp; <code>ms_pacer</code> (keeps HW Checksums ON)</li>
-            <li>Sets optimal <code>TX=512 / RX=512</code>, NIC <strong>MSI-X Mode &amp; High IRQ Priority</strong>, <code>PowerDownPll=0</code>, <code>PnPCapabilities=24</code>, OS <code>UDP URO/USO=disabled</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS</li>
-            <li><strong>Safe BBRv2 + Kernel Pacing (<code>always</code>):</strong> Disables IPv4 &amp; IPv6 <code>loopbacklargemtu</code> first, runs <strong>6 live loopback stress tests</strong>, and auto-rolls back to CUBIC if anything fails</li>
-            <li><strong>1.0 Gbps Full Duplex Link Negotiation (Default on 2.5GbE+ NICs):</strong> Caps multi-gig Ethernet ports to 1.0 Gbps Full Duplex by default to prevent bursty ISP/router queuing and keep loaded jitter ultra-low. <strong>Disable for &gt;1 Gbps internet speeds — test your bufferbloat with this option ON vs OFF (recommended)</strong> (auto-skipped on &le;1G NICs)</li>
+            <li><strong>Universal Ethernet Parity (Realtek, Intel I219/I225/I226, Killer, Marvell, Broadcom):</strong> Disables Interrupt Moderation, Flow Control, EEE, SIPS, Green Ethernet, GigaLite, Modern Standby, LSOv2, RSC, ARP/NS Offload, Wake-on-LAN, NIC Power Management &amp; <code>ms_pacer</code> (keeps HW Checksums ON)</li>
+            <li><strong>Explicit Ethernet vs Wi-Fi Competitive Guard:</strong> Flags a clear <code>WARN</code> in the Live Audit &amp; KPI card if you are gaming on Wi-Fi instead of wired Ethernet — while <strong>NEVER disabling Wi-Fi/WlanSvc</strong> when Wi-Fi is active</li>
+            <li>Sets optimal <code>TX=512 / RX=512</code>, NIC <strong>MSI-X Mode &amp; High IRQ Priority</strong>, OS <code>UDP URO/USO=disabled</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code>, Cloudflare DNS &amp; <strong>Safe BBRv2 + 6 live loopback stress tests</strong></li>
+            <li><strong>1.0 Gbps Full Duplex Link Negotiation (Default on 2.5GbE+ NICs):</strong> Caps multi-gig Ethernet ports to 1.0 Gbps Full Duplex by default to prevent bursty ISP/router queuing. <strong>Disable for &gt;1 Gbps internet speeds — test your bufferbloat ON vs OFF</strong> (auto-skipped on &le;1G NICs)</li>
           </ul>
         </div>
 
         <div class="b-card span-6">
-          <div class="b-tag"><i></i><span data-i18n="c5_tag">05 · RAM, Kernel, PCIe MSI &amp; NVIDIA DRS</span></div>
-          <h3 data-i18n="c5_h3">Consistent Frametimes Under Heavy Action</h3>
+          <div class="b-tag"><i></i><span data-i18n="c5_tag">05 · RAM, Hibernate Off, PCIe MSI &amp; NVIDIA DRS</span></div>
+          <h3 data-i18n="c5_h3">Consistent Frametimes &amp; Lower Memory Footprint</h3>
           <ul data-i18n-html="c5_ul">
-            <li><code>DisablePagingExecutive=1</code> (&ge;16 GB), disables Memory Compression (&ge;24 GB) &amp; legacy disk Prefetch on SSD/NVMe</li>
+            <li>Disables hibernation (<code>powercfg /h off</code>, freeing 6–16 GB &amp; enforcing clean cold boots), <code>EnableSuperfetch=0</code> &amp; <code>EnablePrefetcher=0</code> on SSD/NVMe, <code>DisablePagingExecutive=1</code> (&ge;16 GB), and Memory Compression OFF (&ge;24 GB) — 100% reverted on Factory Revert</li>
             <li><code>GlobalTimerResolutionRequests=1</code>, <code>PowerThrottlingOff=1</code>, MMCSS Games High Priority &amp; <strong>hardware-safe PCIe MSI Mode (GPU, USB xHCI, NIC &amp; HD Audio)</strong></li>
             <li>Tunes <code>cs2.exe</code> NVIDIA DRS (Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off &amp; High-Perf Texture — Reflex-safe, with full <code>nvdrsdb*.bin</code> revert) &amp; CS2/FACEIT Defender exclusions</li>
           </ul>
@@ -564,9 +616,9 @@
           <div class="b-tag green"><i></i><span data-i18n="c6_tag">06 · Penalty Software Audit &amp; Match-Day Toolkit</span></div>
           <h3 data-i18n="c6_h3">Only Appears When Installed — Flags Penalty Apps With % Impact</h3>
           <ul data-i18n-html="c6_ul">
-            <li><strong>Penalty Software Section:</strong> Automatically stays hidden on clean PCs; appears only when known FPS-draining apps are actually installed (<code>Overwolf</code>, <code>Medal</code>, <code>Armoury Crate</code>, <code>iCUE</code>, <code>Discord</code>, <code>Wallpaper Engine</code>, <code>Norton/McAfee</code>, etc.) with estimated <code>% FPS/P1</code> impact + 1-click shortcut to Windows Uninstall Apps (never auto-uninstalls)</li>
+            <li><strong>Penalty Software Section:</strong> Automatically stays hidden on clean PCs; appears only when known FPS-draining apps are actually installed (<code>Overwolf</code>, <code>Medal</code>, <code>Armoury Crate</code>, <code>iCUE</code>, <code>Killer Intelligence Center</code>, <code>Discord</code>, <code>Wallpaper Engine</code>, <code>Norton/McAfee</code>, etc.) with estimated <code>% FPS/P1</code> impact + 1-click Uninstall Apps shortcut (never auto-uninstalls)</li>
             <li><strong>CS2 Match Mode:</strong> Closes heavy browsers &amp; sensor polling tools and trims idle RAM while keeping Steam, FACEIT AC, TS3 &amp; Discord alive</li>
-            <li><strong>Automatic Fresh Shader Rebuild:</strong> 1-Click Optimize purges DirectX (<code>D3DSCache</code>), NVIDIA/AMD/Intel GPU shader caches, Steam CS2 (<code>730</code>) shadercache &amp; Temp for fresh CS2 performance + live <strong>DDR4/DDR5 EXPO/XMP Audit</strong></li>
+            <li><strong>Full Universal Shader Rebuild:</strong> Purges DirectX (<code>D3DSCache</code>), NVIDIA, full AMD Radeon &amp; Intel Arc/iGPU shader caches, Steam CS2 (<code>730</code>) shadercache &amp; Temp + live <strong>DDR4/DDR5 EXPO/XMP Audit</strong></li>
           </ul>
         </div>
       </div>
@@ -575,10 +627,10 @@
     <!-- Smart NVIDIA GPU Auto-OC Section -->
     <section id="nvidia-oc">
       <div class="oc-shell">
-        <div class="sec-eyebrow" style="color:var(--emerald-soft);" data-i18n="oc_eyebrow">INTELLIGENT HARDWARE DETECTION · NVIDIA ONLY</div>
-        <h2 data-i18n="oc_h2">1-Click Smart NVIDIA GPU Auto-Overclock</h2>
+        <div class="sec-eyebrow" style="color:var(--emerald-soft);" data-i18n="oc_eyebrow">NATIVE DRIVER NVML · ZERO AFTERBURNER · NVIDIA ONLY</div>
+        <h2 data-i18n="oc_h2">1-Click Native NVIDIA GPU Auto-Overclock</h2>
         <p class="sec-desc" style="margin-bottom:22px;" data-i18n-html="oc_desc">
-          Identifies your exact NVIDIA card, silently installs <strong>MSI Afterburner</strong> via <code>winget</code> if missing, writes your exact PCI <code>.cfg</code> profile, applies a safe stock-voltage curve, <strong>closes Afterburner completely (0% polling)</strong>, and persists silently at logon. AMD Radeon &amp; Intel GPUs are automatically detected and safely skipped.
+          Included automatically in <strong>1-Click Optimize</strong>. Identifies your exact NVIDIA card, applies a safe stock-voltage curve directly through the <strong>native NVIDIA driver (<code>nvml.dll</code>)</strong>, and persists silently at boot via a SYSTEM task with <strong>ZERO MSI Afterburner open or on startup (0% polling)</strong>. AMD Radeon &amp; Intel Arc/iGPU cards are automatically detected and safely skipped.
         </p>
 
         <div class="oc-toolbar">
@@ -654,9 +706,9 @@
           <div class="b-tag"><i></i><span data-i18n="eco1_tag">THIS TOOL · FULL PC, FPS &amp; GPU</span></div>
           <h3 data-i18n="eco1_h3">WinCS2Lab — System, 1% Lows &amp; Network Parity</h3>
           <ul data-i18n-html="eco1_ul">
-            <li>Optimizes CPU scheduling, NVMe/USB/PCIe latency, Display MPO + HAGS + VRR, Steam WebView, 30 services &amp; 54 background tasks</li>
-            <li>Flags installed third-party FPS-draining apps (<code>Penalty Software</code>) &amp; applies stock-voltage NVIDIA Auto-OC</li>
-            <li>Includes <strong>100% of WinJitterLab's low-jitter NIC &amp; Safe BBRv2 network tweaks</strong> + a built-in button to launch WinJitterLab right from the dashboard</li>
+            <li>Optimizes Intel Hybrid / AMD X3D scheduling, NVMe/USB/PCIe latency, Display Max Hz + MPO + HAGS + VRR, Steam WebView, 115+ privacy policies, 40+ services &amp; 75 tasks</li>
+            <li>Flags installed third-party FPS-draining apps (<code>Penalty Software</code>) &amp; applies native NVML stock-voltage NVIDIA Auto-OC (zero Afterburner)</li>
+            <li>Includes <strong>100% of WinJitterLab's universal low-jitter NIC &amp; Safe BBRv2 network tweaks</strong> + explicit Ethernet vs Wi-Fi Guard + built-in launcher</li>
           </ul>
         </div>
 
@@ -706,8 +758,8 @@
           <p data-i18n-html="a4">All Windows 11, CPU, RAM, Mouse, Display MPO, Services, Tasks, and Low-Jitter Network / BBRv2 optimizations work identically on AMD and Intel systems. The Smart NVIDIA Auto-OC module automatically detects non-NVIDIA GPUs and safely disables itself so nothing incompatible is ever touched.</p>
         </details>
         <details>
-          <summary data-i18n="q5">Why does Smart Auto-OC close MSI Afterburner immediately after applying?</summary>
-          <p data-i18n-html="a5">Continuous hardware sensor polling in background apps like MSI Afterburner, RTSS, or HWiNFO can cause periodic PCIe/SMBus micro-stutters and 1% low drops in CS2. Once MSI Afterburner writes your clock/power offsets to the NVIDIA driver, the driver holds them cleanly with Afterburner completely closed (0% CPU/RAM/polling overhead).</p>
+          <summary data-i18n="q5">How does Native NVML Auto-OC achieve 0% background overhead?</summary>
+          <p data-i18n-html="a5">Continuous hardware sensor polling in apps like MSI Afterburner, RTSS, or HWiNFO can cause periodic PCIe/SMBus micro-stutters and 1% low drops in CS2. WinCS2Lab talks directly to NVIDIA's native driver library (<code>nvml.dll</code>) to apply your card's stock-voltage offsets and exits immediately — keeping your overclock active at boot with 0% CPU, RAM, or sensor-polling overhead.</p>
         </details>
       </div>
     </section>
@@ -731,6 +783,7 @@
       { s: "50", m: "RTX 5070 Ti",              c: "+250 MHz", mem: "+1500 MHz", pl: "105%", n: "Blackwell GDDR7 safe stock-voltage curve" },
       { s: "50", m: "RTX 5070",                 c: "+225 MHz", mem: "+1500 MHz", pl: "105%", n: "Blackwell GDDR7 safe stock-voltage curve" },
       { s: "50", m: "RTX 5060 Ti / 5060",       c: "+200 MHz", mem: "+1200 MHz", pl: "105%", n: "Blackwell GDDR7 safe stock-voltage curve" },
+      { s: "50", m: "RTX 5050",                 c: "+175 MHz", mem: "+1000 MHz", pl: "105%", n: "Blackwell safe stock-voltage curve" },
       { s: "40", m: "RTX 4090",                 c: "+150 MHz", mem: "+1000 MHz", pl: "100%", n: "Ada Lovelace (stock 100% PL for 12VHPWR safety)" },
       { s: "40", m: "RTX 4080 SUPER / 4080",    c: "+165 MHz", mem: "+1100 MHz", pl: "103%", n: "Ada Lovelace GDDR6X safe stock-voltage curve" },
       { s: "40", m: "RTX 4070 Ti SUPER",        c: "+175 MHz", mem: "+1200 MHz", pl: "102%", n: "Ada Lovelace AD103 CS2-verified curve" },
@@ -794,32 +847,32 @@
 
     const esDict = {
       nav_opt: 'Optimizaciones', nav_oc: 'Auto-OC NVIDIA', nav_bios: 'Guía BIOS', nav_faq: 'FAQ y Seguridad',
-      hero_eyebrow: 'WINDOWS 11 • CS2 • SEGURO CON FACEIT / VAC / VANGUARD',
+      hero_eyebrow: 'WIN 11 23H2–25H2 • INTEL / AMD / NVIDIA • SEGURO FACEIT / VAC / VANGUARD',
       hero_h1: 'Windows 11, afinado para CS2.',
-      hero_sub: 'Panel PowerShell de un solo archivo y código abierto para entusiastas que buscan consistencia en los 1% lows, menos procesos en segundo plano, red sin jitter y Auto-OC opcional de NVIDIA a voltaje stock — con total transparencia, opciones en <code>Personalizar</code> y restauración en 1 clic.',
+      hero_sub: 'Panel PowerShell de un solo archivo y código abierto para equipos universales <strong>Intel Hybrid / Arrow Lake</strong>, <strong>AMD Ryzen / X3D</strong>, <strong>GPUs NVIDIA / AMD / Intel</strong> y <strong>Ethernet</strong> — con 115+ políticas de privacidad e IA/Recall, BBRv2 seguro, aviso Wi-Fi y Auto-OC NVIDIA nativo sin Afterburner con <code>Personalizar (15/15)</code> y restauración en 1 clic.',
       cmd_bar: 'PowerShell 5.1+ · Administrador', copy_btn: 'Copiar',
       cmd_foot_l: 'Pulsa <kbd>Win</kbd> + <kbd>X</kbd> &rarr; <strong>Terminal (Admin)</strong> &rarr; Pega y pulsa Enter',
       cmd_foot_r: 'Sin instalación · Sin binarios · 100% código abierto',
-      m1_v: '1-Clic', m1_l: '13 módulos activos + Personalizar', m2_v: '30+ GPUs', m2_l: 'Auto-OC NVIDIA inteligente',
-      m3_l: 'Consumo en segundo plano', m4_l: 'Restauración exacta JSON',
+      m1_v: '15 Módulos', m1_l: '1-Clic activos + Personalizar', m2_v: '115+ / 75', m2_l: 'Políticas y Tareas con Picos',
+      m3_l: 'Consumo Auto-OC NVML nativo', m4_l: 'Copia base inmutable JSON',
       opt_eyebrow: 'LIMPIEZA REAL Y AJUSTE FINO PARA ENTUSIASTAS',
       opt_h2: 'Reduce el peso de Windows. Detecta apps que roban FPS. Sin romper nada.',
       opt_desc: 'Un Windows 11 recién instalado ya funciona bien — <strong>pero la mayoría de PCs gaming no están limpios.</strong> Suites RGB, overlays, grabadores y telemetría suelen robar entre un <strong>10 y 25% de tus 1% low FPS</strong>. WinCS2Lab aligera Windows, marca el software de terceros que penaliza FPS con su % estimado (sin desinstalar tus programas) y afina la latencia de bajo nivel.',
-      c1_tag: '01 · CPU, Energía y Afinidad Core 0', c1_h3: 'Planificación AMD X3D / Intel Hybrid + Hardware sin suspensión',
-      c1_ul: '<li>Activa el plan nativo <strong>Equilibrado</strong> + modo <strong>Mejor rendimiento</strong> de Windows 11 para que AMD PPM / 3D V-Cache e Intel Thread Director funcionen correctamente</li><li>Elimina micro-pausas de ahorro en NVMe, apagado de disco, AHCI LPM, temporizadores, PCIe ASPM y suspensión selectiva USB</li><li>Desactiva el ahorro de energía en todos los concentradores USB y periféricos gaming</li><li><strong>Steam y CS2 sin Core 0 por defecto (8C/16T+):</strong> En CPUs 8C/16T+, configura el inicio de Windows, los iconos de Steam y el acceso directo de CS2 (<code>steam://</code>) para desactivar <strong>Core 0 (CPUs 0 y 1)</strong> por defecto (opcional con aviso en Personalizar en &lt;8C/16T; 100% reversible)</li>',
-      c2_tag: '02 · Entrada, Pantalla y Vídeo CS2 Óptimo', c2_h3: 'Ratón Raw, MPO/HAGS, Vídeo Óptimo CS2 y Reflex',
-      c2_ul: '<li>Desactiva la aceleración del ratón y aplica sensibilidad <code>6/11</code> (1:1) al instante (sin recortar cola para ratones 4K/8KHz), teclado rápido (<code>0/31</code>) y StickyKeys OFF</li><li>Mantiene <strong>MPO</strong> ON, activa <strong>HAGS</strong>, aplica <strong>Ajuste High DPI de <code>cs2.exe</code></strong> (Aplicación + DPI al iniciar sesión), fusiona <code>Flip-Model + VRR</code> y fija GPU de alto rendimiento</li><li><strong>Vídeo Óptimo CS2 y Prioridad Anti-Lag (1-Clic, Seguro FACEIT):</strong> Aplica <strong>Prioridad Alta</strong> (<code>IFEO=3 + -high</code>) en 8C/16T+ (Core 0 libre para ratón/audio/AC) o <strong>Por encima de lo normal</strong> (<code>IFEO=6</code>) en &lt;8C/16T; limita <code>MSAA &le; 2x</code>, <code>AO/VSync/FSR OFF</code>, <code>HDR Rendimiento</code> <em>(si ves el vídeo granulado, cámbialo a Calidad)</em>, <code>Sombras Dinámicas Todas</code> y <code>-noreflex</code> en 8C/16T+ a &le;1280x960</li>',
-      c3_tag: '03 · Shell Limpio, Steam y Debloat Seguro', c3_h3: 'Menor huella en Windows 11 — Cero apps rotas',
-      c3_ul: '<li><strong>Optimización de Steam WebView:</strong> Desactiva aceleración GPU (<code>GPUAccelWebViewsV3=0</code>), H.264 y desplazamiento suave en Steam para que <code>steamwebhelper.exe</code> no robe ciclos de GPU/DWM (mantiene Shift+Tab e invitaciones)</li><li><strong>Reducción estilo Win11Debloat:</strong> Desactiva apps UWP en segundo plano, retardo de inicio, precarga del Explorador, Inicio rápido, telemetría, IA/Recall de Windows/Notepad/Paint y <strong>Edge Startup Boost / modo segundo plano</strong></li><li>Elimina <strong>21 apps basura seguras</strong> y Recall sin tocar Microsoft Store, Xbox, OneDrive, Outlook, impresoras, búsqueda local, portapapeles ni contraseñas de Edge</li><li>Ajusta <strong>30 servicios seguros</strong> (<code>DiagTrack</code>, <code>WerSvc</code>, <code>WSAIFabricSvc</code>, <code>SysMain</code> — protege Wi-Fi) y <strong>54 tareas periódicas de telemetría</strong></li>',
-      c4_tag: '04 · Red sin Jitter y Win11 BBRv2 Seguro', c4_h3: 'Elimina micro-picos de red sin romper Steam ni Discord',
-      c4_ul: '<li><strong>100% paridad de red con WinJitterLab:</strong> Desactiva Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, LSOv2, RSC, ARP/NS, Wake-on-LAN, ahorro NIC y <code>ms_pacer</code> (mantiene Checksums por hardware ON)</li><li>Aplica <code>TX=512 / RX=512</code>, <strong>Modo PCI MSI y Prioridad IRQ Alta</strong> en la NIC, <code>UDP URO/USO=disabled</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> y DNS Cloudflare IPv4/IPv6</li><li><strong>BBRv2 seguro + Pacing del kernel (<code>always</code>):</strong> Desactiva primero <code>loopbacklargemtu</code> IPv4/IPv6, ejecuta <strong>6 pruebas loopback en vivo</strong> y revierte a CUBIC automáticamente si algo falla</li><li><strong>Negociación 1.0 Gbps Full Duplex (Por defecto en NICs 2.5GbE+):</strong> Reduce el jitter y bufferbloat bajo carga. <strong>Desactívalo para conexiones &gt;1 Gbps — prueba tu bufferbloat con esta opción ON vs OFF (recomendado)</strong></li>',
-      c5_tag: '05 · RAM, Kernel, PCIe MSI y NVIDIA DRS', c5_h3: 'Frametimes estables en medio de la acción',
-      c5_ul: '<li><code>DisablePagingExecutive=1</code> (&ge;16 GB), desactiva compresión de memoria (&ge;24 GB) y Prefetch heredado en SSD/NVMe</li><li><code>GlobalTimerResolutionRequests=1</code>, <code>PowerThrottlingOff=1</code>, prioridad MMCSS Juegos y <strong>Modo PCIe MSI seguro (GPU, USB xHCI, NIC, NVMe y Audio HD)</strong></li><li>Ajusta el perfil NVIDIA DRS de <code>cs2.exe</code> (Máx. rendimiento, FPS sin límite, Caché de shaders ilimitada, VSync OFF y Texturas Alto Rendimiento — compatible con Reflex y con copia de seguridad completa de <code>nvdrsdb*.bin</code>) + exclusiones de Defender para CS2/FACEIT</li>',
+      c1_tag: '01 · Topología CPU Universal, Energía y Core 0', c1_h3: 'Intel Hybrid / Arrow Lake y AMD Ryzen / Dual-CCD X3D',
+      c1_ul: '<li>Activa el plan nativo <strong>Equilibrado</strong> + modo <strong>Mejor rendimiento</strong> de Windows 11, configura Intel Thread Director (<code>HeteroPolicy</code>/<code>SchedPolicy</code>) en CPUs híbridas y verifica <code>amd3dvcacheSvc</code> en Dual-CCD X3D</li><li>Elimina micro-pausas de ahorro en NVMe, apagado de disco, AHCI LPM, temporizadores, PCIe ASPM y suspensión selectiva USB</li><li>Desactiva el ahorro de energía en todos los concentradores USB y periféricos gaming</li><li><strong>Steam y CS2 sin Core 0 consciente de topología:</strong> Usa topología real Win32 para excluir Core 0 en CPUs 8C+ / 8P+ (protege CPUs Intel Hybrid 6P y soporta Arrow Lake sin SMT; 100% reversible)</li>',
+      c2_tag: '02 · Entrada, Pantalla y Vídeo CS2 Óptimo', c2_h3: 'Ratón Raw, Hz Máx., MPO/HAGS, Vídeo Óptimo CS2 y Reflex',
+      c2_ul: '<li>Desactiva la aceleración del ratón y aplica sensibilidad <code>6/11</code> (1:1) al instante (sin recortar cola para ratones 4K/8KHz), teclado rápido (<code>0/31</code>) y StickyKeys OFF</li><li>Ajusta tu monitor a sus <strong>Hz máximos reales</strong>, mantiene <strong>MPO</strong> ON, activa <strong>HAGS</strong>, aplica <strong>Ajuste High DPI de <code>cs2.exe</code></strong>, fusiona <code>Flip-Model + VRR</code> y fija GPU de alto rendimiento</li><li><strong>Vídeo Óptimo CS2 y Prioridad Anti-Lag (1-Clic, Seguro FACEIT):</strong> Aplica <strong>Prioridad Alta</strong> (<code>IFEO=3 + -high</code>) en 8C/16T+ o <strong>Por encima de lo normal</strong> (<code>IFEO=6</code>) en &lt;8C/16T; limita <code>MSAA &le; 2x</code>, <code>AO/VSync/FSR OFF</code>, <code>HDR Rendimiento</code> <em>(si ves el vídeo granulado, cámbialo a Calidad)</em>, <code>Sombras Dinámicas Todas</code> y <code>-noreflex</code> en 8C/16T+ a &le;1280x960</li>',
+      c3_tag: '03 · Privacidad Win11 23H2–25H2, IA/Recall y Debloat', c3_h3: 'Menor huella en Windows 11 — Cero apps rotas',
+      c3_ul: '<li><strong>Optimización de Steam WebView:</strong> Desactiva aceleración GPU (<code>GPUAccelWebViewsV3=0</code>), H.264 y desplazamiento suave en Steam para que <code>steamwebhelper.exe</code> no robe ciclos de GPU/DWM (mantiene Shift+Tab e invitaciones)</li><li><strong>Privacidad y Reducción de Huella Win11 (115+ Políticas):</strong> Desactiva apps UWP en segundo plano, retardo de inicio, precarga del Explorador, Inicio rápido, telemetría/CEIP/WER, Copilot/Recall/Click-to-Do/IA de Notepad y Paint, sugerencias de Inicio/Bloqueo y <strong>Edge Startup Boost / modo segundo plano</strong></li><li>Elimina <strong>29 apps basura seguras</strong> y Recall sin tocar Microsoft Store, Xbox, OneDrive, Outlook, impresoras, búsqueda local, portapapeles ni contraseñas de Edge</li><li>Ajusta <strong>40+ servicios seguros</strong> (detección inteligente de impresora física protege <code>Spooler</code>; guarda estricta protege <code>WlanSvc</code>) y <strong>75 tareas periódicas de telemetría</strong></li>',
+      c4_tag: '04 · Ethernet Universal, Aviso Wi-Fi y BBRv2 Seguro', c4_h3: 'NIC sin Jitter Multimarca + Comprobación Ethernet vs Wi-Fi',
+      c4_ul: '<li><strong>Paridad Ethernet Universal (Realtek, Intel I219/I225/I226, Killer, Marvell, Broadcom):</strong> Desactiva Interrupt Moderation, Flow Control, EEE, SIPS, Green Ethernet, GigaLite, Modern Standby, LSOv2, RSC, ARP/NS, Wake-on-LAN, ahorro NIC y <code>ms_pacer</code> (mantiene Checksums por hardware ON)</li><li><strong>Comprobación Competitiva Ethernet vs Wi-Fi:</strong> Muestra un aviso <code>WARN</code> claro en la auditoría si juegas por Wi-Fi en lugar de cable Ethernet — pero <strong>NUNCA desactiva Wi-Fi/WlanSvc</strong> si estás usando Wi-Fi</li><li>Aplica <code>TX=512 / RX=512</code>, <strong>Modo PCI MSI-X y Prioridad IRQ Alta</strong>, <code>UDP URO/USO=disabled</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code>, DNS Cloudflare y <strong>BBRv2 seguro + 6 pruebas loopback en vivo</strong></li><li><strong>Negociación 1.0 Gbps Full Duplex (Por defecto en NICs 2.5GbE+):</strong> Reduce el jitter y bufferbloat bajo carga. <strong>Desactívalo para conexiones &gt;1 Gbps — prueba tu bufferbloat ON vs OFF</strong></li>',
+      c5_tag: '05 · RAM, Hibernación OFF, PCIe MSI y NVIDIA DRS', c5_h3: 'Frametimes estables y menor consumo de memoria',
+      c5_ul: '<li>Desactiva hibernación (<code>powercfg /h off</code>, libera 6–16 GB y fuerza arranques limpios), <code>EnableSuperfetch=0</code> y <code>EnablePrefetcher=0</code> en SSD/NVMe, <code>DisablePagingExecutive=1</code> (&ge;16 GB) y compresión de memoria OFF (&ge;24 GB) — 100% reversible</li><li><code>GlobalTimerResolutionRequests=1</code>, <code>PowerThrottlingOff=1</code>, prioridad MMCSS Juegos y <strong>Modo PCIe MSI seguro (GPU, USB xHCI, NIC y Audio HD)</strong></li><li>Ajusta el perfil NVIDIA DRS de <code>cs2.exe</code> (Máx. rendimiento, FPS sin límite, Caché de shaders ilimitada, VSync OFF y Texturas Alto Rendimiento — compatible con Reflex y con copia de seguridad completa de <code>nvdrsdb*.bin</code>) + exclusiones de Defender para CS2/FACEIT</li>',
       c6_tag: '06 · Software que Penaliza FPS y Utilidades de Partida', c6_h3: 'Solo aparece si tienes apps instaladas — Muestra su % de impacto',
-      c6_ul: '<li><strong>Sección Software con Penalización:</strong> Permanece oculta en PCs limpios; aparece únicamente si detecta apps instaladas que restan FPS (<code>Overwolf</code>, <code>Medal</code>, <code>Armoury Crate</code>, <code>iCUE</code>, <code>Discord</code>, <code>Wallpaper Engine</code>, <code>Norton/McAfee</code>, etc.) con su <code>%</code> estimado y acceso directo a Desinstalar Apps (nunca desinstala nada automáticamente)</li><li><strong>Modo Partida CS2:</strong> Cierra navegadores pesados y lectores de sensores y libera RAM manteniendo Steam, FACEIT AC, TS3 y Discord activos</li><li><strong>Limpieza automática de todos los Shaders:</strong> Al pulsar Optimizar 1-Clic limpia DirectX (<code>D3DSCache</code>), NVIDIA/AMD/Intel, caché de shaders CS2 (<code>730</code>) y temporales para un CS2 limpio + auditoría <strong>DDR4/DDR5 EXPO/XMP</strong></li>',
-      oc_eyebrow: 'DETECCIÓN INTELIGENTE DE HARDWARE · SOLO NVIDIA',
-      oc_h2: 'Auto-Overclock NVIDIA inteligente en 1 clic',
-      oc_desc: 'Incluido automáticamente en <strong>Optimizar 1-Clic</strong>. Identifica tu tarjeta NVIDIA exacta, aplica una curva segura a voltaje stock directamente a través del <strong>driver nativo de NVIDIA (<code>nvml.dll</code>)</strong> y persiste de forma silenciosa en cada reinicio <strong>sin MSI Afterburner abierto ni en el inicio de Windows (0% consumo)</strong>. Las GPUs AMD Radeon e Intel se detectan y omiten de forma segura.',
+      c6_ul: '<li><strong>Sección Software con Penalización:</strong> Permanece oculta en PCs limpios; aparece únicamente si detecta apps instaladas que restan FPS (<code>Overwolf</code>, <code>Medal</code>, <code>Armoury Crate</code>, <code>iCUE</code>, <code>Killer Intelligence Center</code>, <code>Discord</code>, <code>Wallpaper Engine</code>, <code>Norton/McAfee</code>, etc.) con su <code>%</code> estimado y acceso directo a Desinstalar Apps (nunca desinstala nada automáticamente)</li><li><strong>Modo Partida CS2:</strong> Cierra navegadores pesados y lectores de sensores y libera RAM manteniendo Steam, FACEIT AC, TS3 y Discord activos</li><li><strong>Limpieza universal de todos los Shaders:</strong> Limpia DirectX (<code>D3DSCache</code>), NVIDIA, caché completa de AMD Radeon e Intel Arc/iGPU, caché CS2 (<code>730</code>) y temporales + auditoría <strong>DDR4/DDR5 EXPO/XMP</strong></li>',
+      oc_eyebrow: 'DRIVER NATIVO NVML · CERO AFTERBURNER · SOLO NVIDIA',
+      oc_h2: 'Auto-Overclock NVIDIA nativo en 1 clic',
+      oc_desc: 'Incluido automáticamente en <strong>Optimizar 1-Clic</strong>. Identifica tu tarjeta NVIDIA exacta, aplica una curva segura a voltaje stock directamente a través del <strong>driver nativo de NVIDIA (<code>nvml.dll</code>)</strong> y persiste de forma silenciosa en cada reinicio <strong>sin MSI Afterburner abierto ni en el inicio de Windows (0% consumo)</strong>. Las GPUs AMD Radeon e Intel Arc/iGPU se detectan y omiten de forma segura.',
       pill_all: 'Todas', pill_laptop: 'Portátil',
       th_gpu: 'Modelo GPU NVIDIA', th_core: 'Offset Núcleo', th_mem: 'Offset Memoria', th_pl: 'Límite Energía', th_notes: 'Notas del Perfil',
       bios_eyebrow: 'HARDWARE PRIMERO · LO QUE WINDOWS NO PUEDE CAMBIAR',
@@ -834,7 +887,7 @@
       eco_desc: '<strong>WinCS2Lab</strong> optimiza todo tu PC (Windows 11, Steam, PCIe MSI, Apps Penalizadoras y Auto-OC NVIDIA) e incluye ya el 100% del perfil de red. <strong>WinJitterLab</strong> aporta telemetría en vivo a 60Hz, pruebas de bufferbloat en 3 fases y mapa de servidores FACEIT/Valve — y también funciona por separado si solo quieres tocar la red.',
       eco1_tag: 'ESTA HERRAMIENTA · PC COMPLETO, FPS Y GPU',
       eco1_h3: 'WinCS2Lab — Sistema, 1% Lows y Paridad de Red',
-      eco1_ul: '<li>Optimiza planificación de CPU, latencia NVMe/USB/PCIe, pantalla MPO + HAGS + VRR, Steam WebView, 30 servicios y 54 tareas</li><li>Detecta apps instaladas que restan FPS (<code>Apps Penalizadoras</code>) y aplica Auto-OC NVIDIA a voltaje stock</li><li>Incluye el <strong>100% de los ajustes de red y BBRv2 seguro de WinJitterLab</strong> + botón directo para abrir WinJitterLab desde el propio panel</li>',
+      eco1_ul: '<li>Optimiza planificación Intel Hybrid / AMD X3D, latencia NVMe/USB/PCIe, pantalla Hz Máx. + MPO + HAGS + VRR, Steam WebView, 115+ políticas, 40+ servicios y 75 tareas</li><li>Detecta apps instaladas que restan FPS (<code>Apps Penalizadoras</code>) y aplica Auto-OC NVIDIA nativo vía NVML (cero Afterburner)</li><li>Incluye el <strong>100% de los ajustes de red universal y BBRv2 seguro de WinJitterLab</strong> + aviso Wi-Fi + botón directo desde el panel</li>',
       eco2_tag: 'HERRAMIENTA COMPLEMENTARIA · TELEMETRÍA Y SOLO RED',
       eco2_h3: 'WinJitterLab — Gráficos 60Hz, Bufferbloat y Mapa de Rutas',
       eco2_ul: '<li>Mide <strong>Reposo &rarr; Carga Descarga &rarr; Carga Subida</strong> (ping, jitter, dispersión P95 y pérdida) antes y después de optimizar</li><li>Hace auto-zoom sobre <strong>22 servidores FACEIT y Valve CS2</strong>, detecta firma PON DBA de fibra y bufferbloat BNG de ~1G</li><li><strong>Cero conflictos:</strong> Comparte exactamente el mismo perfil de red y su botón <code>Restaurar</code> solo revierte la red — nunca deshace tus ajustes de Windows/GPU de WinCS2Lab</li>',
@@ -844,15 +897,15 @@
       faq_h2: 'Diseñado para fiabilidad competitiva.',
       faq_desc: 'PowerShell transparente e inspeccionable — sin ejecutables ocultos ni funciones de seguridad desactivadas.',
       q1: '¿Es esto "humo"? ¿Cuánta mejora de FPS o ping puedo esperar de forma realista?',
-      a1: '<strong>Expectativas realistas:</strong> en un Windows 11 totalmente limpio, los ajustes del sistema aportan una mejora sutil de consistencia (~2–5%). <strong>Sin embargo, la mayoría de PCs gaming NO están limpios:</strong> suites RGB (Armoury Crate, iCUE, NZXT CAM, MSI Center), overlays/grabadores (Overwolf, Medal, Moments, Discord Overlay), sensores, Edge/UWP en segundo plano y telemetría suelen robar <strong>10–25% de los 1% low FPS</strong> en CS2. WinCS2Lab aligera Windows, detecta ese software con su % estimado para que <em>tú</em> decidas qué quitar, y añade Auto-OC NVIDIA opcional a voltaje stock (+4–8% si estás limitado por GPU). Los ajustes sutiles o dependientes del PC están etiquetados claramente y se pueden desactivar en <strong>Personalizar</strong>.',
+      a1: '<strong>Expectativas realistas:</strong> en un Windows 11 totalmente limpio, los ajustes del sistema aportan una mejora sutil de consistencia (~2–5%). <strong>Sin embargo, la mayoría de PCs gaming NO están limpios:</strong> suites RGB (Armoury Crate, iCUE, NZXT CAM, MSI Center), overlays/grabadores (Overwolf, Medal, Moments, Discord Overlay), sensores, Edge/UWP en segundo plano y telemetría suelen robar <strong>10–25% de los 1% low FPS</strong> en CS2. WinCS2Lab aligera Windows, detecta ese software con su % estimado para que <em>tú</em> decidas qué quitar, y añade Auto-OC NVIDIA nativo a voltaje stock (+4–8% si estás limitado por GPU). Los ajustes sutiles o dependientes del PC están etiquetados claramente y se pueden desactivar en <strong>Personalizar</strong>.',
       q2: '¿Es WinCS2Lab 100% seguro con FACEIT Anti-Cheat, VAC y Riot Vanguard?',
       a2: 'Sí. WinCS2Lab no usa drivers de terceros ni binarios compilados, y <strong>nunca</strong> desactiva VBS, HVCI (Integridad de memoria), Arranque seguro, TPM 2.0 ni la protección en tiempo real de Windows Defender. Tampoco toca tus salidas de audio.',
       q3: '¿Cómo funciona la restauración completa en 1 clic?',
-      a3: 'Antes de cambiar nada, WinCS2Lab crea un Punto de Restauración de Windows y guarda tus servicios, tareas, energía AC/USB, registro, perfil NVIDIA DRS, red y DNS originales en <code>%USERPROFILE%\\WinCS2Lab\\baseline_backup.json</code>. Al pulsar <strong>Restaurar Todo</strong> devuelve el equipo a su estado exacto original.',
+      a3: 'Antes de cambiar nada, WinCS2Lab crea un Punto de Restauración de Windows y guarda tus servicios, tareas, energía AC/USB, hibernación, registro, perfil NVIDIA DRS, red y DNS originales en una copia inmutable <code>%USERPROFILE%\\WinCS2Lab\\baseline_backup.json</code>. Al pulsar <strong>Restaurar</strong> devuelve el equipo a su estado exacto original.',
       q4: '¿Qué pasa si tengo una tarjeta gráfica AMD Radeon o Intel?',
-      a4: 'Todas las optimizaciones de Windows 11, CPU, RAM, ratón, MPO/HAGS, servicios, tareas y red BBRv2 funcionan exactamente igual en AMD e Intel. El módulo Auto-OC NVIDIA detecta automáticamente GPUs no-NVIDIA y se desactiva de forma segura.',
-      q5: '¿Por qué Auto-OC cierra MSI Afterburner justo después de aplicarlo?',
-      a5: 'La lectura continua de sensores en apps como MSI Afterburner, RTSS o HWiNFO puede provocar micro-tirones por PCIe/SMBus y caídas en 1% lows. Una vez Afterburner escribe las frecuencias al driver NVIDIA, el driver las mantiene con Afterburner cerrado (0% consumo).',
+      a4: 'Todas las optimizaciones de Windows 11, CPU Intel/AMD, RAM, ratón, MPO/HAGS, limpieza de caché de shaders AMD/Intel, servicios, tareas y red BBRv2 funcionan al 100%. El módulo Auto-OC NVIDIA detecta automáticamente GPUs no-NVIDIA y se desactiva de forma segura.',
+      q5: '¿Cómo logra Auto-OC NVML nativo un 0% de consumo en segundo plano?',
+      a5: 'La lectura continua de sensores en apps como MSI Afterburner, RTSS o HWiNFO puede provocar micro-tirones por PCIe/SMBus y caídas en 1% lows. WinCS2Lab aplica tus frecuencias directamente a través del driver nativo de NVIDIA (<code>nvml.dll</code>) y se cierra al instante, manteniéndolo activo al reiniciar con 0% de CPU, RAM o lectura de sensores.',
       footer_l: 'Licencia MIT · Proyecto Open-Source Comunitario · Cero Telemetría',
       foot_repo: 'Repositorio GitHub', foot_raw: 'Ver Código Fuente', foot_wjl: 'WinJitterLab (Red y Gráficos de Ping)'
     };
