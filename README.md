@@ -2,10 +2,11 @@
 
 # WinCS2Lab
 
-**Enthusiast Windows 11 CS2 Fine-Tuning, Low-Jitter Network & Smart NVIDIA Auto-OC Suite**
+**Universal Windows 11 CS2 Optimizer, Privacy Suite, Low-Jitter Network & Native NVIDIA Auto-OC**
 
-[![Version](https://img.shields.io/badge/version-v2.0.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
-[![Platform](https://img.shields.io/badge/Windows_11-PowerShell_5.1%2B-18181B?style=flat-square&logo=windows11&logoColor=white)](https://winoptimusprime.github.io/WinCS2Lab/)
+[![Version](https://img.shields.io/badge/version-v3.0.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
+[![Platform](https://img.shields.io/badge/Windows_11_23H2--25H2-PowerShell_5.1%2B-18181B?style=flat-square&logo=windows11&logoColor=white)](https://winoptimusprime.github.io/WinCS2Lab/)
+[![Hardware](https://img.shields.io/badge/Intel_%7C_AMD_%7C_NVIDIA_%7C_Ethernet-Universal-38BDF8?style=flat-square)](#what-1-click-optimize-delivers)
 [![Anti-Cheat](https://img.shields.io/badge/FACEIT_%7C_VAC_%7C_Vanguard-100%25_Safe-10B981?style=flat-square)](#safety--anti-cheat-guarantees)
 [![License](https://img.shields.io/badge/License-MIT-27272A?style=flat-square)](LICENSE)
 
@@ -23,7 +24,7 @@ Press **Win + X** &rarr; **Terminal (Admin)** and run:
 irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 ```
 
-> All **15 default optimal modules** (including **Native Persistent NVIDIA GPU Auto-OC** with zero MSI Afterburner open or on startup, and **1.0 Gbps Full Duplex low-jitter negotiation**) are enabled for instant **1-Click Optimize** — or click **Customize (15/15)** anytime to toggle anything you prefer. Auto-creates a System Restore Point + full JSON & CS2 config backup with **1-Click Factory Revert**.
+> **v3.0 Studio Dashboard:** Unified Top Hero Command Deck with live **Circular Readiness Ring Gauge**, real-time **CPU/GPU/RAM telemetry meters**, **Ethernet vs Wi-Fi competitive guard**, structured Audit cards, dark-mode rounded scrollbars, and **15 default optimal modules** (including **Native Persistent NVIDIA GPU Auto-OC** via `nvml.dll` with zero Afterburner). Click **Customize (15/15)** anytime to toggle any module. Auto-creates a System Restore Point + immutable Read-Only JSON & CS2 config backup with **1-Click Factory Revert**.
 
 ---
 
@@ -33,7 +34,7 @@ Let's be completely upfront about what to expect:
 - **On a brand-new, totally clean Windows 11 install**, OS fine-tuning delivers subtle, incremental gains (~2–5% consistency, cleaner frametimes, sub-ms NIC pacing).
 - **However, most real gaming PCs are NOT clean.** Over time, PCs accumulate RGB bloatware (`Armoury Crate`, `iCUE`, `NZXT CAM`, `MSI Center`, `GCC`, `L-Connect`), overlays & auto-clippers (`Overwolf`, `Medal.tv`, `SteelSeries Moments`, `Discord Overlay`, `OBS`), sensor pollers (`HWiNFO`, `RTSS`, `Afterburner`), third-party antivirus suites (`Norton`, `McAfee`, `Avast`), background Edge/UWP apps, and 50+ Windows telemetry tasks — which **cumulatively can steal 10–25% of your CS2 1% low FPS** and cause mid-match stutters.
 - **How WinCS2Lab helps safely:** It cleans the Windows 11 footprint, **scans & flags 26+ known FPS-draining third-party apps with an estimated `% FPS / 1% Low` impact** (so **YOU** can decide what to close or uninstall — WinCS2Lab **never** auto-uninstalls your personal software!), and adds optional stock-voltage NVIDIA Auto-OC (`+4–8%` when GPU-bound).
-- **Zero hidden tricks:** Every module is readable PowerShell, toggleable in **`Customize (11/11)`**, and reversible with **`Factory Revert All`**.
+- **Zero hidden tricks:** Every module is readable PowerShell, toggleable in **`Customize (15/15)`**, and 100% reversible with **`Factory Revert`**.
 
 ### Expected Impact Breakdown (Measurable vs. Low / Minimal / PC-Dependent)
 
@@ -57,12 +58,12 @@ Let's be completely upfront about what to expect:
 <table align="center" width="100%">
   <tr>
     <td width="50%" valign="top">
-      <h3>CPU, Power &amp; Zero-Wake Latency</h3>
+      <h3>Universal CPU Topology, Power &amp; Zero-Wake Latency</h3>
       <ul>
-        <li><strong>AMD Ryzen / X3D &amp; Intel Hybrid Aware:</strong> Activates native Windows <code>Balanced</code> + Windows 11 <strong>Best Performance</strong> power overlay so AMD PPM / V-Cache &amp; Intel Thread Director work properly</li>
+        <li><strong>Intel Hybrid / Arrow Lake &amp; AMD Ryzen / Dual-CCD X3D Aware:</strong> Activates native Windows <code>Balanced</code> + Windows 11 <strong>Best Performance</strong> power overlay, tunes Intel Thread Director (<code>HeteroPolicy=4</code>, <code>SchedPolicy=2</code>) on Hybrid CPUs, and verifies <code>amd3dvcacheSvc</code> on Dual-CCD X3D chips</li>
         <li>Sets Disk Turn Off, NVMe Primary &amp; Secondary Idle, AHCI LPM, Wake Timers, PCIe ASPM &amp; USB Selective Suspend to <code>0</code></li>
         <li>Disables USB power saving on all USB Root Hubs &amp; gaming peripherals dynamically</li>
-        <li><strong>Default Steam &amp; CS2 Shortcut Launch Without Core 0 (8C/16T+ CPUs):</strong> On every <strong>8C/16T+</strong> CPU, automatically configures Windows Steam auto-start, default Steam icons &amp; the CS2 <code>steam://</code> shortcut so Steam and CS2 always launch with <strong>Core 0 (CPUs 0 &amp; 1) disabled</strong>. On smaller CPUs (<code>&lt;8C/16T</code>), unchecked by default and strictly opt-in inside <strong>Customize</strong> (with warning). 100% restored on Factory Revert</li>
+        <li><strong>Topology-Aware Steam &amp; CS2 Launch Without Core 0:</strong> Uses real Win32 CPU topology (<code>GetLogicalProcessorInformationEx</code>) to exclude Core 0 cleanly on 8C+ / 8P+ CPUs (protects 6P Intel Hybrid CPUs and handles non-SMT Arrow Lake Core 0 automatically; 100% restored on Factory Revert)</li>
       </ul>
     </td>
     <td width="50%" valign="top">
@@ -72,26 +73,27 @@ Let's be completely upfront about what to expect:
         <li>Keeps Windows 11 <strong>MPO</strong> ON, enables <strong>HAGS</strong> (<code>HwSchMode=2</code>), sets <code>cs2.exe</code> <strong>High DPI Scaling Override</strong> (<code>PERPROCESSSYSTEMDPIFORCEOFF HIGHDPIAWARE</code> while removing <code>DISABLEDXMAXIMIZEDWINDOWEDMODE</code>), merges DirectX <strong>Flip-Model + VRR Optimization</strong> &amp; sets CS2 High-Performance GPU</li>
         <li><strong>Optimal CS2 Video, Anti-Mouse-Lag Priority &amp; Reflex (1-Click, Backed Up):</strong> Sets native FACEIT-safe <strong>High CPU Priority</strong> (<code>IFEO=3 + -high</code>) on <strong>8C/16T+</strong> (where Core 0 stays free for Raw Input/USB/Audio/FACEIT AC) or <strong>Above Normal</strong> (<code>IFEO=6</code>) on <code>&lt;8C/16T</code> so mouse &amp; Discord never stutter; caps <code>MSAA &le; 2x</code> and sets <code>AO=OFF</code>, <code>HDR=Performance</code> <em>(switch back to Quality in CS2 if visuals look grainy)</em>, <code>VSync=OFF</code>, <code>FSR=OFF</code>, <code>Dynamic Shadows=All</code>, Low Details &amp; Bilinear; on <strong>8C/16T+ @ &le;1280x960</strong> disables Reflex + adds <code>-noreflex</code> (enables Reflex otherwise)</li>
         <li><strong>Steam Client Low-Overhead Tuning:</strong> Disables Steam WebView GPU acceleration (<code>GPUAccelWebViewsV3=0</code>), H.264 hardware decoding (<code>H264HWAccel=0</code>), smooth scrolling &amp; extra overlay scaling so <code>steamwebhelper.exe</code> stops stealing GPU/DWM cycles while keeping Shift+Tab &amp; invites working</li>
-        <li><strong>Win11 Footprint Reduction (Win11Debloat-class):</strong> Disables Background UWP Apps, Startup Serialization Delay, Explorer Background Preloading, Fast Startup (Hiberboot), Storage Sense scans, Windows Suggestions/Lockscreen Tips/Toast ads, Telemetry, Windows/Notepad/Paint AI &amp; Recall, and Edge Startup Boost &amp; Background Mode (preserves Edge passwords, Chrome &amp; Clipboard History)</li>
-        <li>Removes <strong>21 safe consumer bloat apps</strong> &amp; Recall (<strong>never touches</strong> Store, Xbox, OneDrive, Outlook, Photos, Snipping Tool, Printers, Local Search, or Hello)</li>
+        <li><strong>Win11 23H2–25H2 Privacy &amp; Footprint Reduction (115+ Policies):</strong> Disables Background UWP Apps, Startup Serialization Delay, Explorer Background Preloading, Fast Startup (Hiberboot), Storage Sense scans, Windows Suggestions/Lockscreen Tips/Search Highlights/Input Personalization, Telemetry/CEIP/WER, Copilot/Recall/Click-to-Do/Notepad/Paint AI, and Edge Startup Boost &amp; Background Mode (preserves Edge passwords, Chrome &amp; Clipboard History)</li>
+        <li>Removes <strong>29 safe consumer bloat apps</strong> &amp; Recall (<strong>never touches</strong> Store, Xbox, OneDrive, Outlook, Photos, Snipping Tool, Printers, Local Search, or Hello)</li>
       </ul>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>RAM, Kernel, PCIe MSI &amp; NVIDIA DRS</h3>
+      <h3>RAM Footprint, Kernel, PCIe MSI &amp; NVIDIA DRS</h3>
       <ul>
-        <li><code>DisablePagingExecutive=1</code> (&ge;16 GB), disables Memory Compression (&ge;24 GB) &amp; legacy disk Prefetch on SSD/NVMe</li>
+        <li>Disables hibernation (<code>powercfg /h off</code>, freeing 6–16 GB &amp; enforcing clean cold boots), <code>EnableSuperfetch=0</code> &amp; <code>EnablePrefetcher=0</code> on SSD/NVMe, <code>DisablePagingExecutive=1</code> (&ge;16 GB), and Memory Compression OFF (&ge;24 GB) — all 100% reverted on Factory Revert</li>
         <li><code>GlobalTimerResolutionRequests=1</code>, <code>PowerThrottlingOff=1</code>, MMCSS Games High Priority, and <strong>hardware-safe PCIe MSI Mode across GPU, USB xHCI Host Controllers, NIC &amp; HD Audio</strong> (only where the device already exposes MSI support)</li>
-        <li>Trims <strong>30 safe background services</strong> (including <code>DiagTrack</code>, <code>WerSvc</code>, <code>WSAIFabricSvc</code>, <code>SysMain</code> — protects Wi-Fi, Printers &amp; Search) &amp; disables <strong>54 periodic telemetry/CPU-spike scheduled tasks</strong></li>
+        <li>Trims <strong>40+ safe background services</strong> (smart physical-printer check protects <code>Spooler</code> when a real printer exists; strict Wi-Fi guard protects <code>WlanSvc</code>) &amp; disables <strong>75 periodic telemetry/CPU-spike scheduled tasks</strong></li>
         <li>Tunes <code>cs2.exe</code> NVIDIA DRS profile (Max Perf, Uncapped FPS, Unlimited Shader Cache, VSync Off &amp; High-Perf Texture Quality — deliberately Reflex-safe, with full <code>nvdrsdb*.bin</code> backup &amp; revert) &amp; adds CS2/FACEIT Defender exclusions</li>
-        <li><strong>Automatic Fresh Shader Cache Rebuild:</strong> Automatically purges DirectX (<code>D3DSCache</code>), NVIDIA (<code>DXCache</code> / <code>GLCache</code> / <code>NV_Cache</code> / <code>LocalLow</code>), AMD, Intel, Steam CS2 (<code>shadercache/730</code>) &amp; Temp caches during 1-Click Optimize so CS2 builds clean, fresh shaders on next launch</li>
+        <li><strong>Automatic Fresh Universal Shader Cache Rebuild:</strong> Automatically purges DirectX (<code>D3DSCache</code>), NVIDIA, full AMD Radeon &amp; Intel Arc/iGPU shader caches, Steam CS2 (<code>shadercache/730</code>) &amp; Temp caches during 1-Click Optimize</li>
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>Low-Jitter Network &amp; Safe Win11 BBRv2</h3>
+      <h3>Universal Low-Jitter Network, Wi-Fi Guard &amp; Safe BBRv2</h3>
       <ul>
-        <li><strong>100% Vendor-Agnostic Network Parity with WinJitterLab:</strong> Works across Realtek, Intel I219/I225/I226, Killer, Marvell &amp; Broadcom — disables NIC Interrupt Moderation, Flow Control, EEE, Green Ethernet, GigaLite, Power Saving, LSOv2, RSC, ARP/NS Offload, Wake-on-LAN, Priority/VLAN (when unused), OS Power Management &amp; <code>ms_pacer</code> while keeping HW Checksums ON</li>
+        <li><strong>100% Vendor-Agnostic Network Parity with WinJitterLab:</strong> Works across Realtek, Intel I219/I225/I226, Killer, Marvell &amp; Broadcom — disables Interrupt Moderation, Flow Control, EEE, SIPS, Green Ethernet, GigaLite, Modern Standby, Power Saving, LSOv2, RSC, ARP/NS Offload, Wake-on-LAN, OS Power Management &amp; <code>ms_pacer</code> while keeping HW Checksums ON</li>
+        <li><strong>Explicit Ethernet vs Wi-Fi Competitive Guard:</strong> Flags a <code>WARN</code> in Live Audit &amp; the Network KPI card if you are gaming on Wi-Fi instead of wired Ethernet, while <strong>NEVER disabling Wi-Fi/WlanSvc</strong> when Wi-Fi is active</li>
         <li>Sets optimal <code>TX=512 / RX=512</code>, NIC <strong>MSI-X Mode &amp; High IRQ Priority</strong>, <code>PowerDownPll=0</code>, <code>PnPCapabilities=24</code>, <code>AFD=1500</code>, <code>TcpAckFrequency=1</code>, <code>TCPNoDelay=1</code> &amp; Cloudflare IPv4/IPv6 DNS</li>
         <li><strong>Safe BBRv2 + Kernel Pacing (<code>always</code>):</strong> Disables IPv4/IPv6 <code>loopbacklargemtu</code> first, runs <strong>6 live loopback stress tests</strong>, and auto-rolls back to CUBIC if anything fails</li>
         <li><strong>1.0 Gbps Full Duplex Link Negotiation (Default on 2.5GbE+ NICs):</strong> Caps multi-gig Ethernet NICs to 1.0 Gbps Full Duplex by default to tame bursty router/ISP queuing and keep loaded jitter low. <strong>Disable for &gt;1 Gbps internet speed — test your bufferbloat with this option ON vs OFF (recommended)</strong> (auto-skipped on &le;1G NICs; 100% restored on Factory Revert)</li>
@@ -102,23 +104,23 @@ Let's be completely upfront about what to expect:
 
 ---
 
-## Smart 1-Click NVIDIA GPU Auto-Overclock
+## Native 1-Click NVIDIA GPU Auto-Overclock (Zero Afterburner)
 
 Built strictly for **modern NVIDIA GPUs** (automatically detects and skips AMD Radeon &amp; Intel Arc/iGPU cards so nothing incompatible is ever touched).
 
 1. **Auto-Detects Your Exact NVIDIA Card** (desktop vs laptop/mobile) via `nvidia-smi` &amp; PCI PnP properties.
-2. **Auto-Installs MSI Afterburner Silently** via `winget` (`Guru3D.Afterburner.Beta` for RTX 50 Blackwell; `Guru3D.Afterburner` for RTX 40 / 30 / 20 / GTX 16) if missing.
-3. **Dynamically Writes Your Exact PCI Profile** (`VEN_10DE&DEV_...&BUS_...&DEV_...&FN_....cfg`), applies a safe **stock-voltage** CS2 curve (`Profile1`), **immediately closes Afterburner (0% background polling)**, and registers silent logon persistence.
-4. **1-Click Stock GPU** restores `Profile2` (100% stock) and removes the logon task.
+2. **Applies Directly via Native NVIDIA Driver (`nvml.dll`):** Sets your card's safe **stock-voltage** core/memory offset &amp; power limit with **ZERO MSI Afterburner open, installed, or running in the background (0% sensor-polling overhead)**.
+3. **Silent Boot Persistence:** Registers a lightweight SYSTEM scheduled task that re-applies your exact NVML offsets at boot/logon and exits in milliseconds.
+4. **1-Click Stock GPU** resets clocks &amp; power limit to 100% stock natively via NVML and removes the startup task.
 
 <details>
-<summary><strong>View All Supported NVIDIA GPU Profiles (30+ Desktop &amp; Laptop Models)</strong></summary>
+<summary><strong>View All Supported NVIDIA GPU Profiles (35+ Desktop &amp; Laptop Models)</strong></summary>
 
 | Series | Models Covered | Core / Mem / Power Limit | Notes |
 | :--- | :--- | :--- | :--- |
 | **RTX 50** | 5090 | `+200` / `+1500` / `100%` | Blackwell GDDR7 (stock 100% PL for 12V-2x6 safety) |
 | **RTX 50** | 5080, 5070 Ti | `+250` / `+1500` / `105%` | Blackwell GDDR7 safe stock-voltage curve |
-| **RTX 50** | 5070, 5060 Ti, 5060 | `+200` to `+225` / `+1200` to `+1500` / `105%` | Blackwell GDDR7 safe stock-voltage curve |
+| **RTX 50** | 5070, 5060 Ti, 5060, 5050 | `+175` to `+225` / `+1000` to `+1500` / `105%` | Blackwell safe stock-voltage curve |
 | **RTX 40** | 4090 | `+150` / `+1000` / `100%` | Ada Lovelace (stock 100% PL for 12VHPWR safety) |
 | **RTX 40** | 4080S, 4080, 4070 Ti S, 4070 Ti, 4070S, 4070 | `+150` to `+175` / `+1000` to `+1200` / `102–103%` | Ada Lovelace safe stock-voltage curve |
 | **RTX 40** | 4060 Ti, 4060 | `+150` / `+900` / `105%` | Ada Lovelace GDDR6 safe stock-voltage curve |
@@ -157,7 +159,7 @@ Windows scripts **cannot** modify BIOS settings — yet BIOS memory & CPU tuning
 
 | Tool | Role | What It Does |
 | :--- | :--- | :--- |
-| **[WinCS2Lab](https://winoptimusprime.github.io/WinCS2Lab/)** *(this tool)* | **Full PC, FPS &amp; System Optimizer** | Optimizes Windows 11 (CPU/power, NVMe/USB/PCIe MSI, MPO/HAGS/VRR, Steam WebView, 30 services, 54 tasks, Penalty Software audit, Smart NVIDIA Auto-OC) **and includes 100% of WinJitterLab's network stack**. |
+| **[WinCS2Lab](https://winoptimusprime.github.io/WinCS2Lab/)** *(this tool)* | **Full PC, FPS &amp; System Optimizer** | Optimizes Windows 11 (Intel Hybrid / AMD X3D scheduling, NVMe/USB/PCIe MSI, Max Hz + MPO/HAGS/VRR, Steam WebView, 115+ privacy policies, 40+ services, 75 tasks, Penalty Software audit, Native NVML NVIDIA Auto-OC) **and includes 100% of WinJitterLab's network stack + Wi-Fi Guard**. |
 | **[WinJitterLab](https://winoptimusprime.github.io/WinJitterLab/)** *(companion)* | **60Hz Live Telemetry, Bufferbloat Test &amp; Network-Only Tool** | Benchmarks live Unloaded &rarr; Download &rarr; Upload ping, jitter, packet loss &amp; 22 FACEIT/Valve server routes, detects PON fiber DBA &amp; ~1G ISP BNG bloat, and works standalone if you only want network tuning. |
 
 **Recommended 3-Step Workflow:**
