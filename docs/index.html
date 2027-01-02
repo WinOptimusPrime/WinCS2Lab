@@ -389,7 +389,7 @@
       <div class="logo">
         <div class="logo-mark">CS</div>
         WinCS2Lab
-        <span class="ver-pill">v3.0.0</span>
+        <span class="ver-pill">v3.0.2</span>
       </div>
       <div class="nav-links">
         <a href="#optimizations" class="hide-sm" data-i18n="nav_opt">Optimizations</a>
@@ -630,7 +630,7 @@
         <div class="sec-eyebrow" style="color:var(--emerald-soft);" data-i18n="oc_eyebrow">NATIVE DRIVER NVML · ZERO AFTERBURNER · NVIDIA ONLY</div>
         <h2 data-i18n="oc_h2">1-Click Native NVIDIA GPU Auto-Overclock</h2>
         <p class="sec-desc" style="margin-bottom:22px;" data-i18n-html="oc_desc">
-          Included automatically in <strong>1-Click Optimize</strong>. Identifies your exact NVIDIA card, applies a safe stock-voltage curve directly through the <strong>native NVIDIA driver (<code>nvml.dll</code>)</strong>, and persists silently at boot via a SYSTEM task with <strong>ZERO MSI Afterburner open or on startup (0% polling)</strong>. AMD Radeon &amp; Intel Arc/iGPU cards are automatically detected and safely skipped.
+          Included automatically in <strong>1-Click Optimize</strong>. Identifies your exact NVIDIA card, applies a safe stock-voltage curve directly through the <strong>native NVIDIA driver (<code>nvml.dll</code>)</strong>, and persists silently at boot via a SYSTEM task that runs an admin-locked script in <code>C:\Program Files\WinCS2Lab\</code> with <strong>ZERO MSI Afterburner open or on startup (0% polling)</strong>. AMD Radeon &amp; Intel Arc/iGPU cards are automatically detected and safely skipped.
         </p>
 
         <div class="oc-toolbar">
@@ -759,7 +759,7 @@
         </details>
         <details>
           <summary data-i18n="q5">How does Native NVML Auto-OC achieve 0% background overhead?</summary>
-          <p data-i18n-html="a5">Continuous hardware sensor polling in apps like MSI Afterburner, RTSS, or HWiNFO can cause periodic PCIe/SMBus micro-stutters and 1% low drops in CS2. WinCS2Lab talks directly to NVIDIA's native driver library (<code>nvml.dll</code>) to apply your card's stock-voltage offsets and exits immediately — keeping your overclock active at boot with 0% CPU, RAM, or sensor-polling overhead.</p>
+          <p data-i18n-html="a5">Continuous hardware sensor polling in apps like MSI Afterburner, RTSS, or HWiNFO can cause periodic PCIe/SMBus micro-stutters and 1% low drops in CS2. WinCS2Lab talks directly to NVIDIA's native driver library (<code>nvml.dll</code>) to apply your card's stock-voltage offsets and exits immediately — keeping your overclock active at boot with 0% CPU, RAM, or sensor-polling overhead. The boot script is stored in admin-only <code>C:\Program Files\WinCS2Lab\</code> so ordinary users cannot modify what the SYSTEM task runs.</p>
         </details>
       </div>
     </section>

@@ -4,7 +4,7 @@
 
 **Universal Windows 11 CS2 Optimizer, Privacy Suite, Low-Jitter Network & Native NVIDIA Auto-OC**
 
-[![Version](https://img.shields.io/badge/version-v3.0.0-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
+[![Version](https://img.shields.io/badge/version-v3.0.2-6366F1?style=flat-square)](https://github.com/WinOptimusPrime/WinCS2Lab)
 [![Platform](https://img.shields.io/badge/Windows_11_23H2--25H2-PowerShell_5.1%2B-18181B?style=flat-square&logo=windows11&logoColor=white)](https://winoptimusprime.github.io/WinCS2Lab/)
 [![Hardware](https://img.shields.io/badge/Intel_%7C_AMD_%7C_NVIDIA_%7C_Ethernet-Universal-38BDF8?style=flat-square)](#what-1-click-optimize-delivers)
 [![Anti-Cheat](https://img.shields.io/badge/FACEIT_%7C_VAC_%7C_Vanguard-100%25_Safe-10B981?style=flat-square)](#safety--anti-cheat-guarantees)
@@ -26,6 +26,8 @@ irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.p
 
 > **v3.0 Studio Dashboard:** Unified Top Hero Command Deck with live **Circular Readiness Ring Gauge**, real-time **CPU/GPU/RAM telemetry meters**, **Ethernet vs Wi-Fi competitive guard**, structured Audit cards, dark-mode rounded scrollbars, and **15 default optimal modules** (including **Native Persistent NVIDIA GPU Auto-OC** via `nvml.dll` with zero Afterburner). Click **Customize (15/15)** anytime to toggle any module. Auto-creates a System Restore Point + immutable Read-Only JSON & CS2 config backup with **1-Click Factory Revert**.
 
+> **v3.0.2 Security fix:** The persistent NVIDIA Auto-OC startup task no longer runs a script from `%USERPROFILE%\WinCS2Lab\`. The boot/logon script now lives in admin-only `C:\Program Files\WinCS2Lab\Apply_GPU_OC_AtLogon.ps1` with explicit `SYSTEM`/`Administrators`-only write ACLs (inheritance disabled). Launching WinCS2Lab as Administrator, or using **Factory Revert**, automatically removes any leftover v3.0.x user-writable `WinCS2Lab_Apply_GPU_OC_AtLogon` task and `%USERPROFILE%\WinCS2Lab\Apply_GPU_OC_AtLogon.ps1`. Re-run **1-Click Optimize** or **Smart NVIDIA Auto-OC** after upgrading if you want boot persistence restored.
+
 ---
 
 ## Realistic Expectations — Real-World PCs vs. Clean Windows 11
@@ -41,7 +43,7 @@ Let's be completely upfront about what to expect:
 | Category | Expected Impact | Technical Explanation & Trade-Off |
 | :--- | :--- | :--- |
 | **Penalty Software Audit (RGB / Overlays / AV / Clippers)** | **Up to +10–25% P1 FPS (on bloated PCs)** | Appears **only if you have installed penalty software** (`Overwolf`, `Medal`, `Armoury Crate`, `iCUE`, `Discord`, `Wallpaper Engine`, `Norton/McAfee`, etc.), showing each app's estimated `%` drain + 1-click shortcut to Windows Uninstall Apps. Never auto-uninstalls user apps. |
-| **Smart Native NVIDIA Stock-Voltage Auto-OC** *(Included in 1-Click)* | **High (+4–8% GPU FPS)** | Auto-matches your exact NVIDIA GPU curve and applies it directly through the **native NVIDIA driver (`nvml.dll`)** — persistent across every reboot via a silent SYSTEM task with **ZERO MSI Afterburner open or starting with Windows** (0% overhead). Auto-skipped safely on AMD/Intel GPUs. |
+| **Smart Native NVIDIA Stock-Voltage Auto-OC** *(Included in 1-Click)* | **High (+4–8% GPU FPS)** | Auto-matches your exact NVIDIA GPU curve and applies it directly through the **native NVIDIA driver (`nvml.dll`)** — persistent across every reboot via a silent SYSTEM task that runs an admin-locked script in `C:\Program Files\WinCS2Lab\` with **ZERO MSI Afterburner open or starting with Windows** (0% overhead). Auto-skipped safely on AMD/Intel GPUs. |
 | **Sensor-Polling Guard & Match Mode** | **Moderate (1% Lows / Stutters)** | Stopping background hardware polling (`HWiNFO`, `RTSS`, `Afterburner`, `Overwolf`, `iCUE`) and heavy browsers removes real PCIe/SMBus frametime hitches. |
 | **Display MPO ON, Flip-Model, Raw Mouse & Balanced Power Plan** | **Real Hygiene / Anti-Stutter** | Fixes common misconfigurations (like broken "Ultimate Performance" plans on AMD X3D / Intel Hybrid CPUs, Pointer Precision acceleration, Game DVR, or disabled MPO). |
 | **Safe Services, Scheduled Tasks & Debloat** | **Small / Consistency** | Won't raise average FPS; prevents random mid-match background telemetry/update CPU wakes and saves ~50–150 MB RAM. |
@@ -110,8 +112,8 @@ Built strictly for **modern NVIDIA GPUs** (automatically detects and skips AMD R
 
 1. **Auto-Detects Your Exact NVIDIA Card** (desktop vs laptop/mobile) via `nvidia-smi` &amp; PCI PnP properties.
 2. **Applies Directly via Native NVIDIA Driver (`nvml.dll`):** Sets your card's safe **stock-voltage** core/memory offset &amp; power limit with **ZERO MSI Afterburner open, installed, or running in the background (0% sensor-polling overhead)**.
-3. **Silent Boot Persistence:** Registers a lightweight SYSTEM scheduled task that re-applies your exact NVML offsets at boot/logon and exits in milliseconds.
-4. **1-Click Stock GPU** resets clocks &amp; power limit to 100% stock natively via NVML and removes the startup task.
+3. **Silent Boot Persistence:** Registers a lightweight SYSTEM scheduled task that re-applies your exact NVML offsets at boot/logon and exits in milliseconds. The task runs `C:\Program Files\WinCS2Lab\Apply_GPU_OC_AtLogon.ps1`, which only Administrators and SYSTEM can write.
+4. **1-Click Stock GPU** resets clocks &amp; power limit to 100% stock natively via NVML and removes the startup task plus both the protected and legacy OC scripts.
 
 <details>
 <summary><strong>View All Supported NVIDIA GPU Profiles (35+ Desktop &amp; Laptop Models)</strong></summary>
@@ -179,6 +181,7 @@ Windows scripts **cannot** modify BIOS settings — yet BIOS memory & CPU tuning
 ### Safety &amp; Anti-Cheat Guarantees
 - **Zero Sketchy Binaries:** 100% pure readable PowerShell using native Windows APIs. Zero telemetry.
 - **Anti-Cheat Requirements Preserved:** Never disables VBS, HVCI (Memory Integrity), Secure Boot, TPM 2.0, Windows Defender Real-Time Protection, or any audio device. Safe with **FACEIT AC, VAC, Vanguard, EAC, and BattlEye**.
+- **Least-privilege GPU OC persistence:** Elevated startup/logon tasks only execute the admin-locked script under `C:\Program Files\WinCS2Lab\`. Ordinary users cannot modify that file. Upgrades and Factory Revert remove any leftover user-profile OC task/script from earlier versions.
 - **1-Click Factory Revert:** Automatically saves your full pre-optimization state to `%USERPROFILE%\WinCS2Lab\baseline_backup.json` and restores everything on demand.
 
 <details>
