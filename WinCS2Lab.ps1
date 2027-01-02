@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    WinCS2Lab v3.0.1 - Universal Windows 11 CS2 Optimization, Privacy, Penalty Software Audit & Native NVIDIA Auto-OC Suite
+    WinCS2Lab v3.0.2 - Universal Windows 11 CS2 Optimization, Privacy, Penalty Software Audit & Native NVIDIA Auto-OC Suite
     Run directly from PowerShell (Administrator recommended):
         irm https://raw.githubusercontent.com/WinOptimusPrime/WinCS2Lab/main/WinCS2Lab.ps1 | iex
 
@@ -57,12 +57,14 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$script:Version    = '3.0.1'
-$script:DataDir    = Join-Path $env:USERPROFILE 'WinCS2Lab'
-$script:BackupPath = Join-Path $script:DataDir 'baseline_backup.json'
-$script:DrsBakDir  = Join-Path $script:DataDir 'nvidia_drs_backup'
-$script:LogPath    = Join-Path $script:DataDir 'wincs2lab.log'
-$script:OcTaskName = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
+$script:Version           = '3.0.2'
+$script:DataDir           = Join-Path $env:USERPROFILE 'WinCS2Lab'
+$script:ProtectedDir      = Join-Path $env:ProgramFiles 'WinCS2Lab'
+$script:ProtectedOcScript = Join-Path $script:ProtectedDir 'Apply_GPU_OC_AtLogon.ps1'
+$script:BackupPath        = Join-Path $script:DataDir 'baseline_backup.json'
+$script:DrsBakDir         = Join-Path $script:DataDir 'nvidia_drs_backup'
+$script:LogPath           = Join-Path $script:DataDir 'wincs2lab.log'
+$script:OcTaskName        = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
 
 if (-not (Test-Path $script:DataDir)) {
     New-Item -Path $script:DataDir -ItemType Directory -Force -ErrorAction SilentlyContinue | Out-Null
@@ -440,6 +442,115 @@ function Write-AppLog([string]$Message, [object]$LogQueue = $null) {
     } else {
         Write-Host $line
     }
+}
+
+function Get-WinCS2LabPaths {
+    $userDir = Join-Path $env:USERPROFILE 'WinCS2Lab'
+    $protDir = Join-Path $env:ProgramFiles 'WinCS2Lab'
+    return [PSCustomObject]@{
+        DataDir           = $userDir
+        ProtectedDir      = $protDir
+        ProtectedOcScript = Join-Path $protDir 'Apply_GPU_OC_AtLogon.ps1'
+        LegacyOcScript    = Join-Path $userDir 'Apply_GPU_OC_AtLogon.ps1'
+    }
+}
+
+function Set-WinCS2LabAdminOnlyAcl {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [switch]$IsDirectory
+    )
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if (-not $item) { return $false }
+    # Never follow or trust symlinks / junctions / reparse points
+    if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Refusing to modify reparse point / symlink: $Path"
+    }
+    $sidSystem = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')      # NT AUTHORITY\SYSTEM
+    $sidAdmins = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')  # BUILTIN\Administrators
+    $sidUsers  = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-545')  # BUILTIN\Users
+
+    $acl = if ($IsDirectory) {
+        New-Object System.Security.AccessControl.DirectorySecurity
+    } else {
+        New-Object System.Security.AccessControl.FileSecurity
+    }
+    try { $acl.SetOwner($sidAdmins) } catch {}
+    $acl.SetAccessRuleProtection($true, $false)
+
+    $inheritFlags = if ($IsDirectory) {
+        [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
+    } else {
+        [System.Security.AccessControl.InheritanceFlags]::None
+    }
+    $propFlags = [System.Security.AccessControl.PropagationFlags]::None
+    $allow     = [System.Security.AccessControl.AccessControlType]::Allow
+
+    $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($sidSystem, [System.Security.AccessControl.FileSystemRights]::FullControl,    $inheritFlags, $propFlags, $allow)))
+    $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($sidAdmins, [System.Security.AccessControl.FileSystemRights]::FullControl,    $inheritFlags, $propFlags, $allow)))
+    $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($sidUsers,  [System.Security.AccessControl.FileSystemRights]::ReadAndExecute, $inheritFlags, $propFlags, $allow)))
+
+    Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop
+    return $true
+}
+
+function Initialize-WinCS2LabProtectedDir {
+    $paths = Get-WinCS2LabPaths
+    $d = $paths.ProtectedDir
+    if (Test-Path -LiteralPath $d) {
+        $it = Get-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue
+        if ($it -and (($it.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw "Security abort: '$d' is a reparse point / symlink."
+        }
+    } else {
+        New-Item -Path $d -ItemType Directory -Force -ErrorAction Stop | Out-Null
+    }
+    $null = Set-WinCS2LabAdminOnlyAcl -Path $d -IsDirectory
+    return $true
+}
+
+function Write-WinCS2LabProtectedOcScript {
+    param([Parameter(Mandatory)][string]$Content)
+    $null = Initialize-WinCS2LabProtectedDir
+    $logonPs1 = (Get-WinCS2LabPaths).ProtectedOcScript
+    if (Test-Path -LiteralPath $logonPs1) {
+        $oldIt = Get-Item -LiteralPath $logonPs1 -Force -ErrorAction SilentlyContinue
+        if ($oldIt -and (($oldIt.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)) {
+            throw "Security abort: '$logonPs1' is a reparse point / symlink."
+        }
+    }
+    Set-Content -LiteralPath $logonPs1 -Value $Content -Encoding ASCII -Force
+    $null = Set-WinCS2LabAdminOnlyAcl -Path $logonPs1
+    return $logonPs1
+}
+
+function Invoke-RemediateLegacyUnsafeOcTasks {
+    param([object]$LogQueue = $null)
+    if (-not (Test-IsAdmin)) { return $false }
+    $paths = Get-WinCS2LabPaths
+    $remediated = $false
+    $taskName = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
+    $t = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+    if ($t) {
+        $argsJoined = (@($t.Actions | ForEach-Object { [string]$_.Arguments }) -join ' ')
+        $isSafeProtected = ($argsJoined -match [regex]::Escape($paths.ProtectedOcScript)) -and ($argsJoined -notmatch '\\Users\\|%USERPROFILE%')
+        if (-not $isSafeProtected) {
+            try {
+                Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+                $remediated = $true
+                Write-AppLog "[SECURITY] Removed legacy user-writable scheduled task '$taskName' (migrated to admin-only $($paths.ProtectedDir)). Re-run Smart NVIDIA Auto-OC or 1-Click Optimize to restore boot persistence." $LogQueue
+            } catch {}
+        }
+    }
+    if (Test-Path -LiteralPath $paths.LegacyOcScript) {
+        try {
+            Remove-Item -LiteralPath $paths.LegacyOcScript -Force -ErrorAction SilentlyContinue
+            $remediated = $true
+            Write-AppLog "[SECURITY] Deleted legacy user-writable GPU OC script: $($paths.LegacyOcScript)" $LogQueue
+        } catch {}
+    }
+    return $remediated
 }
 
 function Get-DisplayRefreshInfo {
@@ -3206,7 +3317,8 @@ function Invoke-FactoryRevertAction([object]$LogQueue = $null) {
     Write-AppLog "=== Starting 1-Click Full Factory Revert ===" $LogQueue
     $bakPath = Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'baseline_backup.json'
 
-    # Always revert GPU OC to stock if Afterburner / logon task exists
+    # Always strip any leftover user-writable OC task/script, then revert GPU OC to stock
+    $null = Invoke-RemediateLegacyUnsafeOcTasks -LogQueue $LogQueue
     $null = Invoke-RevertNvidiaOverclockAction -LogQueue $LogQueue -QuietIfMissing
 
     if (-not (Test-Path $bakPath)) {
@@ -3808,10 +3920,12 @@ function Invoke-SmartNvidiaOverclockAction {
     # Always ensure MSI Afterburner & RTSS are NOT running and NEVER auto-start with Windows
     Clear-AfterburnerAutoStart
 
+    # Always remove any legacy user-writable OC task/script before registering the admin-protected task
+    $null = Invoke-RemediateLegacyUnsafeOcTasks -LogQueue $LogQueue
+
+    $pathsOc  = Get-WinCS2LabPaths
     $taskName = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
-    $dataDir  = Join-Path $env:USERPROFILE 'WinCS2Lab'
-    if (-not (Test-Path $dataDir)) { New-Item -Path $dataDir -ItemType Directory -Force | Out-Null }
-    $logonPs1 = Join-Path $dataDir 'Apply_GPU_OC_AtLogon.ps1'
+    $logonPs1 = $pathsOc.ProtectedOcScript
 
     # 1. PRIMARY ENGINE: Direct Native NVIDIA Driver NVML API (ZERO MSI Afterburner install, ZERO tray app, ZERO startup flash!)
     $nvRes = Invoke-ApplyNvmlGpuOc -CoreMHz ([int]$prof.CoreMHz) -MemMHz ([int]$prof.MemMHz) -PowerLimitPct ([int]$prof.PowerLimit)
@@ -3880,10 +3994,11 @@ public static class WinCS2BootNvml {
 '@
             $sq = [char]39
             $nvScript = "`$ErrorActionPreference = 'SilentlyContinue'`r`nStart-Sleep -Seconds 6`r`nAdd-Type -TypeDefinition @" + $sq + "`r`n" + $nvBootCs + "`r`n" + $sq + "@`r`n[WinCS2BootNvml]::Run($([int]$prof.CoreMHz), $([int]$prof.MemMHz), $([int]$prof.PowerLimit))`r`n"
-            Set-Content -Path $logonPs1 -Value $nvScript -Encoding ASCII -Force
+            $logonPs1 = Write-WinCS2LabProtectedOcScript -Content $nvScript
             $action    = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$logonPs1`""
             $trigBoot  = New-ScheduledTaskTrigger -AtStartup
             $trigLogon = New-ScheduledTaskTrigger -AtLogOn
+            # SYSTEM is required: NVML clock/power writes need elevation, and AtStartup runs before any interactive logon.
             $principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
             $isLapOc   = (Get-PlatformPowerProfile).IsLaptop
             $settings  = if ($isLapOc) {
@@ -3892,7 +4007,7 @@ public static class WinCS2BootNvml {
                 New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 1)
             }
             Register-ScheduledTask -TaskName $taskName -Action $action -Trigger @($trigBoot, $trigLogon) -Principal $principal -Settings $settings -Force | Out-Null
-            Write-AppLog "[OK] Registered silent SYSTEM startup task '$taskName' (persistent across reboots via native NVML; MSI Afterburner NEVER opens!)." $LogQueue
+            Write-AppLog "[OK] Registered admin-locked SYSTEM startup task '$taskName' -> $logonPs1 (persistent across reboots via native NVML; zero user write access)." $LogQueue
         }
 
         $after = Get-NvidiaGpuInfo
@@ -3949,33 +4064,47 @@ public static class WinCS2BootNvml {
     Start-Sleep -Seconds 6
     Clear-AfterburnerAutoStart
     if ($PersistAtLogon) {
-        $logonBody = "`$ErrorActionPreference='SilentlyContinue'; Start-Sleep -Seconds 5; if(Test-Path '$abExe'){ Start-Process -FilePath '$abExe' -ArgumentList '-Profile1 -m' -WindowStyle Hidden; Start-Sleep -Seconds 6; Get-Process MSIAfterburner,RTSS | Stop-Process -Force }"
-        Set-Content -Path $logonPs1 -Value $logonBody -Encoding ASCII -Force
-        $action    = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$logonPs1`""
-        $trigger   = New-ScheduledTaskTrigger -AtLogOn
-        $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
-        $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
-        Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+        $abSafeDir = ($abExe -like "$env:ProgramFiles\*") -or ($abExe -like "${env:ProgramFiles(x86)}\*")
+        if ($abSafeDir) {
+            $logonBody = "`$ErrorActionPreference='SilentlyContinue'; Start-Sleep -Seconds 5; if(Test-Path -LiteralPath '$abExe'){ Start-Process -FilePath '$abExe' -ArgumentList '-Profile1 -m' -WindowStyle Hidden; Start-Sleep -Seconds 6; Get-Process MSIAfterburner,RTSS | Stop-Process -Force }"
+            $logonPs1 = Write-WinCS2LabProtectedOcScript -Content $logonBody
+            $action    = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$logonPs1`""
+            $trigger   = New-ScheduledTaskTrigger -AtLogOn
+            $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
+            $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
+            Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+            Write-AppLog "[OK] Registered admin-locked elevated logon task '$taskName' -> $logonPs1 (Afterburner fallback; zero user write access)." $LogQueue
+        } else {
+            Write-AppLog "[SECURITY] Skipped elevated logon task for Afterburner because '$abExe' is outside Program Files." $LogQueue
+        }
     }
     return "[OK] Applied +$($prof.CoreMHz) Core / +$($prof.MemMHz) Mem / $($prof.PowerLimit)% PL on $($prof.MatchedModel) (Afterburner closed & auto-start removed)!"
 }
 
 function Invoke-RevertNvidiaOverclockAction {
     param([object]$LogQueue = $null, [switch]$QuietIfMissing)
-    $taskName = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
-    $logonPs1 = Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'Apply_GPU_OC_AtLogon.ps1'
+    $pathsRv   = Get-WinCS2LabPaths
+    $taskName  = 'WinCS2Lab_Apply_GPU_OC_AtLogon'
+    $legacyPs1 = $pathsRv.LegacyOcScript
+    $hasOcFile = (Test-Path -LiteralPath $pathsRv.ProtectedOcScript) -or (Test-Path -LiteralPath $legacyPs1)
     $hasOcTask = [bool](Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)
     $gpuCheck = Get-NvidiaGpuInfo
     # Cross-vendor safety guard: NEVER touch MSI Afterburner on AMD/Intel PCs unless our own OC task exists!
-    if (-not $gpuCheck.IsNvidia -and -not $hasOcTask -and -not (Test-Path $logonPs1)) {
+    if (-not $gpuCheck.IsNvidia -and -not $hasOcTask -and -not $hasOcFile) {
         if (-not $QuietIfMissing) { Write-AppLog "[SKIP] Non-NVIDIA GPU ($($gpuCheck.Vendor)) - skipped NVIDIA OC revert." $LogQueue }
         return "[INFO] Non-NVIDIA GPU; nothing to revert."
     }
-    if ($hasOcTask) {
+    $null = Invoke-RemediateLegacyUnsafeOcTasks -LogQueue $LogQueue
+    if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
         Write-AppLog "[OK] Removed persistent GPU OC startup task '$taskName'." $LogQueue
     }
-    if (Test-Path $logonPs1) { Remove-Item -Path $logonPs1 -Force -ErrorAction SilentlyContinue }
+    foreach ($ocFile in @($pathsRv.ProtectedOcScript, $legacyPs1)) {
+        if (Test-Path -LiteralPath $ocFile) { Remove-Item -LiteralPath $ocFile -Force -ErrorAction SilentlyContinue }
+    }
+    if ((Test-Path -LiteralPath $pathsRv.ProtectedDir) -and -not (Get-ChildItem -LiteralPath $pathsRv.ProtectedDir -Force -ErrorAction SilentlyContinue)) {
+        Remove-Item -LiteralPath $pathsRv.ProtectedDir -Force -ErrorAction SilentlyContinue
+    }
     Clear-AfterburnerAutoStart
 
     if (-not $gpuCheck.IsNvidia) { return "[OK] Removed legacy OC task." }
@@ -5305,6 +5434,7 @@ function Start-WinCS2LabGui {
         'Get-SteamAndCs2Paths','Get-ActiveEthernetAdapter','Get-ActiveWifiAdapter','Test-WifiIsActive','Get-CpuTopologyInfo','Get-AfterburnerExePath',
         'Get-NvidiaSmartOcProfile','Get-NvidiaGpuInfo','Get-FpsDrainSoftwareAudit','Get-SteamShortcutPaths','Get-Cs2ShortcutPaths','Get-Cs2VideoAdvisory','Get-SystemAuditSnapshot',
         'Test-LoopbackTcp','Wait-NicUp','Get-PowerCfgAcIndex','Resolve-NicEnumValue','Invoke-OptimizeCs2VideoConfig','Invoke-ConfigureSteamNoCore0Default','Invoke-ApplyNvidiaDrsCs2Profile','Initialize-PowerOverlayApi','Set-Win11PowerOverlay','Get-Win11PowerOverlay','Save-BaselineOnce',
+        'Get-WinCS2LabPaths','Set-WinCS2LabAdminOnlyAcl','Initialize-WinCS2LabProtectedDir','Write-WinCS2LabProtectedOcScript','Invoke-RemediateLegacyUnsafeOcTasks',
         'Clear-AfterburnerAutoStart','Invoke-ApplyNvmlGpuOc',
         'Invoke-FullCs2OptimizeAction','Invoke-FactoryRevertAction',
         'Invoke-SmartNvidiaOverclockAction','Invoke-RevertNvidiaOverclockAction',
@@ -5661,6 +5791,9 @@ function Start-WinCS2LabGui {
             param($st)
             # Capture & lock the user's pristine pre-tool baseline automatically on first Admin launch (write-once, ReadOnly forever)
             $bakFile = Join-Path (Join-Path $env:USERPROFILE 'WinCS2Lab') 'baseline_backup.json'
+            if (Test-IsAdmin) {
+                $null = Invoke-RemediateLegacyUnsafeOcTasks -LogQueue $st.LogQueue
+            }
             if ((Test-IsAdmin) -and -not (Test-Path $bakFile)) {
                 $null = Save-BaselineOnce -LogQueue $st.LogQueue
             }
@@ -6025,9 +6158,9 @@ function Show-CliAudit {
     }
 }
 
-if ($AuditOnly)  { Show-CliAudit; return }
-if ($ApplyAll)   { Write-Host (Invoke-FullCs2OptimizeAction); return }
-if ($ApplyGpuOC) { Write-Host (Invoke-SmartNvidiaOverclockAction); return }
+if ($AuditOnly)  { if (Test-IsAdmin) { $null = Invoke-RemediateLegacyUnsafeOcTasks }; Show-CliAudit; return }
+if ($ApplyAll)   { if (Test-IsAdmin) { $null = Invoke-RemediateLegacyUnsafeOcTasks }; Write-Host (Invoke-FullCs2OptimizeAction); return }
+if ($ApplyGpuOC) { if (Test-IsAdmin) { $null = Invoke-RemediateLegacyUnsafeOcTasks }; Write-Host (Invoke-SmartNvidiaOverclockAction); return }
 if ($Revert)     { Write-Host (Invoke-FactoryRevertAction); return }
 
 # Default: Launch Visual Dark-Mode WPF Dashboard
